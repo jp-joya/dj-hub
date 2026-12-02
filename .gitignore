@@ -1,0 +1,43 @@
+# Entornos y cachés de Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Configuración local (la de ejemplo sí va en git)
+config/*.json
+!config/config.example.json
+config/*.tmp
+
+# Datos del analizador (caché, calibración, modelo exportado)
+data/
+
+# Música y audio
+*.mp3
+*.m4a
+*.flac
+*.wav
+*.aif
+*.aiff
+*.ogg
+*.opus
+*.webm
+*.aac
+*.wma
+*.part
+*.ytdl
+
+# Varios
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
+config/*.bak
+
+# Instalador y herramientas que descarga
+instalador/Output/
+bin/
+python/
+.cache/

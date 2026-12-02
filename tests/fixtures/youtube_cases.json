@@ -1,0 +1,208 @@
+{
+  "_nota": "Casos con forma real de yt-dlp (ytsearch --flat-playlist). 'origen': 'modelado' = resultados escritos a mano a partir de canciones de la carpeta de pruebas; 'grabado' = salida real guardada con tests/record_youtube_cases.py. Si 'resultados' es una lista, se usa para cualquier búsqueda.",
+  "casos": [
+    {
+      "nombre": "Canal Topic con solo el título",
+      "origen": "modelado",
+      "sc": {
+        "id": "1915825721",
+        "artist": "",
+        "artist_is_publisher": false,
+        "title": "Vukomire - DAMN!",
+        "duration": 0
+      },
+      "resultados": [
+        {
+          "id": "vK0mDAMN001",
+          "title": "DAMN!",
+          "channel": "Vukomire - Topic",
+          "duration": 331.0
+        },
+        {
+          "id": "vK0mDAMN002",
+          "title": "Vukomire - DAMN! (Sped Up)",
+          "channel": "speed edits",
+          "duration": 250.0
+        }
+      ],
+      "esperado": {
+        "pick": "vK0mDAMN001",
+        "level": "exacta"
+      }
+    },
+    {
+      "nombre": "Artista = canal de reposts, título idéntico",
+      "origen": "modelado",
+      "sc": {
+        "id": "1854441717",
+        "artist": "hardgroove edits",
+        "artist_is_publisher": false,
+        "title": "Modjo - Lady (Hardgroove Edit by MONSI)",
+        "duration": 245.0
+      },
+      "resultados": [
+        {
+          "id": "mOdJoLady01",
+          "title": "Modjo - Lady (Hardgroove Edit by MONSI)",
+          "channel": "MONSI",
+          "duration": 245.0
+        },
+        {
+          "id": "mOdJoLady02",
+          "title": "Modjo - Lady (Hear Me Tonight) (Official Video)",
+          "channel": "Modjo",
+          "duration": 230.0
+        }
+      ],
+      "esperado": {
+        "pick": "mOdJoLady01",
+        "level": "exacta"
+      }
+    },
+    {
+      "nombre": "Ø y 'x' en vez de '&'",
+      "origen": "modelado",
+      "sc": {
+        "id": "1973019103",
+        "artist": "HUMAN ERROR",
+        "artist_is_publisher": true,
+        "title": "GIØ x HUMAN ERROR - JUCK STYLE",
+        "duration": 201.0
+      },
+      "resultados": [
+        {
+          "id": "gIoJuck0001",
+          "title": "GIO & HUMAN ERROR - JUCK STYLE",
+          "channel": "HUMAN ERROR",
+          "duration": 201.0
+        }
+      ],
+      "esperado": {
+        "pick": "gIoJuck0001",
+        "level": "exacta"
+      }
+    },
+    {
+      "nombre": "Código de catálogo y sello como artista, sin duración",
+      "origen": "modelado",
+      "sc": {
+        "id": "1833501237",
+        "artist": "Rave For Daze",
+        "artist_is_publisher": false,
+        "title": "Entasia & GOVNAH - I Want Your Love {RFD004}",
+        "duration": 0
+      },
+      "resultados": [
+        {
+          "id": "eNtAsIaLove",
+          "title": "Entasia & GOVNAH - I Want Your Love",
+          "channel": "Entasia",
+          "duration": 229.0
+        }
+      ],
+      "esperado": {
+        "pick": "eNtAsIaLove",
+        "level": "exacta"
+      }
+    },
+    {
+      "nombre": "Edit específico: no confundir con el video oficial",
+      "origen": "modelado",
+      "sc": {
+        "id": "2073201960",
+        "artist": "trance edits",
+        "artist_is_publisher": false,
+        "title": "Daft Punk - Around The World (Trance Edit) (Free DL)",
+        "duration": 300.0
+      },
+      "resultados": [
+        {
+          "id": "dAfTpUnK001",
+          "title": "Daft Punk - Around The World (Official Music Video)",
+          "channel": "Daft Punk",
+          "duration": 241.0
+        },
+        {
+          "id": "dAfTpUnK002",
+          "title": "Daft Punk - Around The World (Trance Edit)",
+          "channel": "TRNC",
+          "duration": 301.0
+        }
+      ],
+      "esperado": {
+        "pick": "dAfTpUnK002",
+        "level": "exacta"
+      }
+    },
+    {
+      "nombre": "Remix de otra persona: no aceptar",
+      "origen": "modelado",
+      "sc": {
+        "id": "9000000001",
+        "artist": "CLEAR",
+        "artist_is_publisher": true,
+        "title": "The 909 Revolution",
+        "duration": 320.0
+      },
+      "resultados": [
+        {
+          "id": "cLeAr909rmx",
+          "title": "CLEAR - The 909 Revolution (Someone Remix)",
+          "channel": "Someone",
+          "duration": 320.0
+        }
+      ],
+      "esperado": {
+        "pick": null,
+        "level": "ninguna"
+      }
+    },
+    {
+      "nombre": "Guion largo entre artista y título (caso real)",
+      "origen": "modelado",
+      "sc": {
+        "id": "astrix1",
+        "artist": "Astrix",
+        "artist_is_publisher": false,
+        "title": "Astrix – Deep Jungle Walk",
+        "duration": 0
+      },
+      "resultados": [
+        {
+          "id": "aStRiXdjw01",
+          "title": "Astrix – Deep Jungle Walk",
+          "channel": "Astrix",
+          "duration": 468.0
+        }
+      ],
+      "esperado": {
+        "pick": "aStRiXdjw01",
+        "level": "exacta"
+      }
+    },
+    {
+      "nombre": "Alias del artista y título corto: intento abierto, a revisión preseleccionado (caso real)",
+      "origen": "modelado",
+      "sc": {
+        "id": "tribe1",
+        "artist": "TRIBE",
+        "artist_is_publisher": false,
+        "title": "TRIBE – life (vida) (Extended Mix)",
+        "duration": 392.0
+      },
+      "resultados": [
+        {
+          "id": "fUnKtRiBu01",
+          "title": "life (vida) (bonus track) - Funk Tribu",
+          "channel": "Funk Tribu",
+          "duration": 301.0
+        }
+      ],
+      "esperado": {
+        "pick": null,
+        "level": "aproximada",
+        "primer_candidato": "fUnKtRiBu01"
+      }
+    }
+  ]
+}

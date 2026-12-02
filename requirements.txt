@@ -1,0 +1,14 @@
+# Organizador
+mutagen>=1.45
+# Analizador
+numpy
+librosa>=0.10
+soundfile
+imageio-ffmpeg
+transformers>=4.41,<5
+# Herramientas externas (no se instalan con pip): yt-dlp y ffmpeg.
+# Windows: winget install yt-dlp ffmpeg   macOS: brew install yt-dlp ffmpeg   Linux: gestor de paquetes
+# torch / onnxruntime los instala  python -m djhub hardware --install  según tu CPU, RAM y GPU
+# (setup.bat lo hace solo). gpu.bat queda como alternativa manual en Windows.
+# Leer la tonalidad de rekordbox (opcional)
+pyrekordbox>=0.5

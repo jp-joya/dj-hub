@@ -1,0 +1,22 @@
+Canciones preparadas con DJ hub
+================================
+
+Las canciones ya vienen analizadas: BPM, tonalidad, grid, hot cues con nombre, energia (1-10) y subgenero.
+No necesitas DJ hub ni descargar nada.
+
+1. Descomprime el zip completo en la carpeta donde quieras guardar la musica
+   (la carpeta "Musica" no se debe mover despues).
+2. Doble clic en el instalador de tu programa:
+   - instalar-virtualdj.bat : agrega las canciones a VirtualDJ con BPM y tonalidad (en vez de
+     los que detecte VirtualDJ), hot cues, energia (User 2)
+     y subgenero (User 1). Cierra VirtualDJ antes. Hace copia de seguridad de tu base de datos.
+   - instalar-rekordbox.bat : crea rekordbox-listo.xml. En rekordbox: Preferencias > Avanzado >
+     Base de datos > "rekordbox xml" > elige ese archivo; luego en la barra lateral
+     "rekordbox xml" > "DJ hub" > clic derecho > Importar.
+3. Otro programa (Serato, Traktor, Mixxx, Engine...): importa la carpeta Musica. Cada archivo
+   trae en sus tags el BPM, el genero, la energia (Agrupacion: E01-E10) y los hot cues
+   escritos en el comentario.
+
+Hot cues: 1 Intro, 2 Entrada, 3 Break 1, 4 Drop 1, 5 Break 2, 6 Drop 2, 7 Drop 3, 8 Outro.
+Los instaladores son para Windows. En Mac, en rekordbox usa rekordbox.xml y "Relocate"
+para apuntar a la carpeta Musica.

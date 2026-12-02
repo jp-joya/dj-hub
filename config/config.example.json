@@ -1,0 +1,45 @@
+{
+  "music_root": "",
+  "base_dir": "",
+  "inbox": "Nuevas",
+  "work_dir": "_descargas",
+  "trash_dir": "_papelera",
+  "config_dir": "_config",
+  "exclude": [],
+  "genre": {
+    "min_score": 0.25,
+    "min_margin": 1.25,
+    "fallback": "Sin clasificar",
+    "folders": {},
+    "keywords": {}
+  },
+  "export": {
+    "target": "virtualdj",
+    "rekordbox_xml": ""
+  },
+  "analyzer": {
+    "virtualdj_db": "",
+    "excluir_carpetas": [],
+    "campo_genero": "User1",
+    "campo_energia": "User2",
+    "formato_energia": "{:02d}",
+    "genero": true,
+    "escribir_cues": true,
+    "sobrescribir_bpm_key": false,
+    "procesos": 0,
+    "agregar_nuevas": true
+  },
+  "aliases": {},
+  "omit_artists": [],
+  "strip_labels": [],
+  "audio_format": "m4a",
+  "audio_bitrate": "256k",
+  "min_duration_s": 31,
+  "dup_tolerance_s": 2,
+  "yt_duration_tolerance_s": 3,
+  "yt_candidates": 8,
+  "parallel_downloads": 5,
+  "yt_other_version": "review",
+  "yt_max_diff_s": 120,
+  "strip_patterns": []
+}

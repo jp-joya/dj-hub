@@ -1,0 +1,299 @@
+"""Grid de beats, secciones (breaks/drops) y hot cues para música electrónica 4/4.
+
+Idea: en techno/trance/psy la estructura se lee en el bajo. Un break es cuando el
+kick+bajo desaparece; un drop es cuando vuelve. Todo se mide por compás y se
+alinea al grid, así los cues caen exactamente en el "1".
+"""
+import numpy as np
+import librosa
+
+SR = 22050
+HOP = 512
+NFFT = 2048
+
+LOW = (35, 130)      # kick + bajo
+MID = (130, 2500)
+HIGH = (2500, 10000)
+
+MIN_BREAK_BARS = 4   # breaks más cortos se ignoran (fills, pre-drops)
+MIN_DROP_BARS = 4
+FULL_DB = 5          # compás 'full' = bajo a menos de 5 dB del nivel típico del drop
+STOP_DB = 20         # compás 'stop' = bajo 20 dB por debajo (marca de drop aunque sea 1 compás)
+OUTRO_BARS = 16      # cue de salida: 16 compases antes de que se acabe el kick
+BPM_MIN, BPM_MAX = 95, 205   # hi-tech psy llega a ~200
+BPM_REAL_MIN = 115           # por debajo casi siempre es medio tiempo (hardcore/uptempo a 180-220): se duplica
+
+
+def _band(S, freqs, lo, hi):
+    m = (freqs >= lo) & (freqs < hi)
+    return S[m].sum(axis=0)
+
+
+def _db(x):
+    return 10 * np.log10(np.maximum(x, 1e-12))
+
+
+ONSET_LAG = 0.035   # el flujo de graves llega ~35 ms tarde respecto al golpe real
+
+
+def _grid_scores(env, fps, period, nphase=48):
+    """Contraste medio del envolvente en los beats para cada fase. -> (score, fase)"""
+    dur = env.size / fps
+    k = np.arange(int(dur / period))
+    ph = np.linspace(0, period, nphase, endpoint=False)
+    idx = np.rint((ph[:, None] + k[None, :] * period) * fps).astype(int)
+    idx = np.clip(idx, 0, env.size - 1)
+    sc = env[idx].mean(axis=1) / (env.mean() + 1e-9)
+    i = int(np.argmax(sc))
+    return float(sc[i]), float(ph[i])
+
+
+def _best_near(env, fps, bpm, rel=0.015, step=0.01):
+    best = (-1.0, None, None)
+    for b in np.arange(bpm * (1 - rel), bpm * (1 + rel), step):
+        sc, ph = _grid_scores(env, fps, 60.0 / b)
+        if sc > best[0]:
+            best = (sc, 60.0 / b, ph)
+    return best
+
+
+def fit_grid(env, onset_env, fps, ext=None):
+    """Elige grid. ext=(periodo, anchor) de VirtualDJ/rekordbox.
+    Devuelve (periodo, anchor, fuente, aviso)."""
+    def prior(period):  # electrónica de club: preferir ~145 BPM ante ambigüedad de octava
+        return np.exp(-0.5 * (np.log2((60.0 / period) / 145.0) / 0.45) ** 2)
+
+    # barrido grueso BPM_MIN-BPM_MAX, luego refinamiento de los mejores picos
+    grid_bpm = np.arange(BPM_MIN, BPM_MAX, 0.1)
+    coarse = np.array([_grid_scores(env, fps, 60.0 / b, nphase=24)[0] for b in grid_bpm])
+    order = np.argsort(-coarse)
+    cands = []
+    for i in order:
+        if all(abs(grid_bpm[i] - c) > 1.0 for c in cands):
+            cands.append(grid_bpm[i])
+        if len(cands) == 6:
+            break
+    if ext:
+        cands.append(60.0 / ext[0])
+    scored = []
+    for c in cands:
+        sc, per, ph = _best_near(env, fps, c, rel=0.004, step=0.01)
+        rb = round(60.0 / per)  # los productores casi siempre usan BPM enteros
+        if abs(60.0 / per - rb) <= 0.2:
+            isc, iph = _grid_scores(env, fps, 60.0 / rb, nphase=96)
+            if isc >= 0.97 * sc:
+                sc, per, ph = isc, 60.0 / rb, iph
+        scored.append((sc, per, ph))
+    scored.sort(key=lambda x: -x[0] * prior(x[1]))
+    best = scored[0]
+    fit_grid.perceived_bpm = 60.0 / best[1]
+    if ext:
+        ext_bpm = 60.0 / ext[0]
+        near = max((x for x in scored if abs(60.0 / x[1] - ext_bpm) / ext_bpm < 0.02),
+                   key=lambda x: x[0], default=None)
+        if near and near[0] >= 0.85 * best[0]:
+            best = near  # misma "octava" que VirtualDJ si es casi igual de buena
+            exact, _ = _grid_scores(env, fps, ext[0], nphase=96)
+            if exact >= 0.93 * near[0] or abs(60.0 / near[1] - ext_bpm) < 0.02:
+                return ext[0], ext[1], "externo", None
+            aviso = f"BPM de VirtualDJ ({ext_bpm:.2f}) no cuadra; usando {60/best[1]:.2f}"
+        else:
+            aviso = f"BPM de VirtualDJ ({ext_bpm:.2f}) parece errado; usando {60/best[1]:.2f}"
+    else:
+        aviso = None
+    period, phase = best[1], best[2] - ONSET_LAG
+    if ext:  # conservar el "1" de VirtualDJ: beat propio más cercano a su anchor
+        n = round((ext[1] - phase) / period)
+        phase = phase + n * period
+    return period, phase, "propio", aviso
+
+
+def _runs(mask):
+    """[(inicio, fin_exclusivo, valor)] de un array booleano."""
+    out, start = [], 0
+    for i in range(1, len(mask) + 1):
+        if i == len(mask) or mask[i] != mask[start]:
+            out.append((start, i, bool(mask[start])))
+            start = i
+    return out
+
+
+def analyze(y, grid=None):
+    """grid=(beat_period_s, anchor_s) opcional, p.ej. leído de VirtualDJ."""
+    duration = len(y) / SR
+    S = np.abs(librosa.stft(y, n_fft=NFFT, hop_length=HOP)) ** 2
+    freqs = librosa.fft_frequencies(sr=SR, n_fft=NFFT)
+    fps = SR / HOP
+    times = np.arange(S.shape[1]) / fps
+
+    low, mid, high = (_band(S, freqs, *b) for b in (LOW, MID, HIGH))
+    total = S.sum(axis=0)
+
+    low_flux = np.maximum(0, np.diff(_db(low), prepend=_db(low)[0]))
+    full_flux = librosa.onset.onset_strength(S=librosa.power_to_db(S), sr=SR)
+    env = (low_flux / (low_flux.max() + 1e-9)) * (full_flux / (full_flux.max() + 1e-9))
+    period, anchor, fuente, aviso = fit_grid(env, full_flux, fps, ext=grid)
+    while 60.0 / period < BPM_REAL_MIN:      # medio tiempo -> tempo real (el anchor sigue siendo un "1")
+        period /= 2
+        fuente, aviso = "propio", f"BPM duplicado (medio tiempo detectado): {60.0 / period:.2f}"
+        fit_grid.perceived_bpm = 60.0 / period
+    own_grid = fuente == "propio" and grid is None
+
+    # beats en todo el track (el anchor puede ser negativo o estar a la mitad)
+    k0 = int(np.ceil(-anchor / period))
+    k1 = int((duration - anchor) / period)
+    beat_t = anchor + np.arange(k0, k1 + 1) * period
+    beat_k = np.arange(k0, k1 + 1)  # índice de beat relativo al anchor
+
+    def per_beat(x):
+        idx = np.clip((beat_t * fps).astype(int), 0, x.size - 1)
+        idx_end = np.clip(((beat_t + period) * fps).astype(int), 1, x.size)
+        return np.array([x[a:max(a + 1, b)].mean() for a, b in zip(idx, idx_end)])
+
+    # graves: promedio en dB (capta el bajo sostenido entre kicks; un intro de solo kick
+    # tiene picos tan fuertes como el drop, pero mucho menos bajo continuo)
+    bl = per_beat(_db(low))
+    bm, bt = (_db(per_beat(x)) for x in (mid, total))
+
+    # downbeat: con grid externo el anchor es el "1"; si no, el desfase con más cambios
+    if own_grid:
+        nov = np.abs(np.diff(bl, prepend=bl[0])) + np.abs(np.diff(bm, prepend=bm[0]))
+        offset = int(np.argmax([nov[(beat_k % 4) == o].sum() for o in range(4)]))
+    else:
+        offset = 0
+    first = np.argmax((beat_k - offset) % 4 == 0)
+    nbars = (len(beat_t) - first) // 4
+    bar_beats = first + 4 * np.arange(nbars)
+    bar_t = beat_t[bar_beats]
+
+    def per_bar(b):
+        return np.array([b[i:i + 4].mean() for i in bar_beats])
+
+    L, T = per_bar(bl), per_bar(bt)
+    loud = T.max()
+    sounding = T > loud - 35
+    ref_low = np.percentile(L[sounding], 90)
+    full = (L >= ref_low - FULL_DB) & sounding
+    deep = L < ref_low - STOP_DB          # "stop": el bajo desaparece de verdad
+
+    # limpiar: huecos cortos dentro de "full" son fills (salvo stops); full aislados cortos no son drops
+    runs = _runs(full)
+    for i, (a, b, v) in enumerate(runs):
+        inner = 0 < i < len(runs) - 1
+        if not v and inner and b - a < MIN_BREAK_BARS and not deep[a:b].any():
+            full[a:b] = True
+    runs = _runs(full)
+    for i, (a, b, v) in enumerate(runs):
+        if v and b - a < 2 and 0 < i < len(runs) - 1:
+            full[a:b] = False
+    runs = _runs(full)
+
+    full_runs = [(a, b) for a, b, v in runs if v and b - a >= MIN_DROP_BARS]
+    cues, sections = [], []
+    if full_runs:
+        kick_in, kick_out = full_runs[0][0], full_runs[-1][1]
+        intro = int(np.argmax(sounding))
+        if grid is not None and anchor >= 0:  # el anchor del software suele ser el primer kick
+            ab = int(np.argmin(np.abs(bar_t - anchor)))
+            if 0 < ab - intro <= 4 and abs(bar_t[ab] - anchor) < period / 2:
+                intro = ab
+
+        def snap(bar):  # alinear a frases de 4 compases si está a 1 compás
+            r = (bar - kick_in) % 4
+            if r == 1:
+                return bar - 1
+            if r == 3:
+                return bar + 1
+            return bar
+
+        longs, stops = [], []  # (inicio_break, drop, largo)
+        for a, b, v in runs:
+            if v or a <= kick_in or b > kick_out:
+                continue
+            nxt = [fr for fr in full_runs if fr[0] >= b]
+            if not nxt:
+                continue
+            d = snap(nxt[0][0])
+            if b - a >= MIN_BREAK_BARS:
+                br = snap(a)
+                if br >= d:
+                    br = a
+                if longs and d == longs[-1][1]:
+                    continue  # dos breaks con un relleno corto en medio = un solo break
+                longs.append((br, d, b - a))
+            elif deep[a:b].any():
+                # stop corto: solo cuenta si el drop cae en frase de 8 compases, el drop
+                # que sigue dura >= 8 compases y no está pegado al inicio ni al final
+                if (d - kick_in) % 8 == 0 and nxt[0][1] - nxt[0][0] >= 8 \
+                        and d - kick_in >= 16 and kick_out - d >= 16:
+                    stops.append((a, d, b - a, float(L[a:b].min())))
+        big = sorted([c for c in longs if c[2] >= 8], key=lambda c: -c[2])
+        small = sorted([c for c in longs if c[2] < 8], key=lambda c: -c[2])
+        chosen = big[:3]
+        if len(chosen) < 2:
+            chosen += small[:2 - len(chosen)]
+        if len(chosen) < 2:  # temas sin breaks largos: el drop se marca con un stop
+            used = {c[1] for c in chosen}
+            stops.sort(key=lambda c: (-c[2], c[3]))  # el stop más largo y profundo
+            chosen += [c[:3] for c in stops if c[1] not in used][:2 - len(chosen)]
+        chosen.sort()
+        breaks = [c[0] for c in chosen]
+        drops = [c[1] for c in chosen]
+
+        cues.append((1, "Intro", intro))
+        if kick_in - intro >= 4:
+            cues.append((2, "Entrada", snap(kick_in)))
+        slot = 3
+        for i, (br, dr) in enumerate(zip(breaks, drops), 1):
+            if i <= 2:
+                cues.append((slot, f"Break {i}", br))
+                cues.append((slot + 1, f"Drop {i}", dr))
+                slot += 2
+            elif i == 3:
+                cues.append((7, "Drop 3", dr))
+        last_ref = drops[-1] if drops else kick_in
+        outro = kick_in + ((kick_out - OUTRO_BARS - kick_in) // 8) * 8
+        if outro - last_ref >= 8:
+            cues.append((8, "Outro", outro))
+
+        for a, b, v in runs:
+            sections.append({"desde_compas": int(a), "hasta_compas": int(b),
+                             "tipo": "full" if v else ("silencio" if not sounding[a:b].any() else "break")})
+
+    cue_list = [{"slot": s, "nombre": n, "compas": int(bar),
+                 "pos": round(float(bar_t[bar]), 6)} for s, n, bar in cues if 0 <= bar < nbars]
+
+    # --- features para energía (solo las partes "full": el cuerpo del track) ---
+    fb = np.where(full)[0] if full.any() else np.arange(nbars)
+    fmask = np.zeros(times.size, bool)
+    for j in fb:
+        a = int(bar_t[j] * fps)
+        fmask[a:a + int(4 * period * fps)] = True
+    fmask = fmask[:times.size]
+    Sf = S[:, fmask] if fmask.any() else S
+    midm = (freqs >= 130) & (freqs < 5000)
+    flat = librosa.feature.spectral_flatness(S=np.sqrt(Sf[midm]) + 1e-10).mean()
+    cent = librosa.feature.spectral_centroid(S=np.sqrt(Sf), sr=SR).mean()
+    hi_flux = np.maximum(0, np.diff(_db(high), prepend=_db(high)[0]))
+    perc = float(hi_flux[fmask].mean()) if fmask.any() else float(hi_flux.mean())
+
+    features = {
+        "bpm": round(fit_grid.perceived_bpm, 2),   # tempo percibido (corrige medio tempo)
+        "loud_db": round(float(T[fb].mean()), 2),
+        "low_ratio_db": round(float((L - T)[fb].mean()), 2),
+        "centroid_hz": round(float(cent), 1),
+        "flatness": round(float(flat), 5),
+        "perc": round(perc, 3),
+        "full_ratio": round(float(full.sum() / max(1, sounding.sum())), 3),
+    }
+    return {
+        "duracion": round(duration, 3),
+        "bpm": features["bpm"],
+        "grid": {"periodo": round(float(period), 6), "anchor": round(float(anchor), 6),
+                 "fuente": fuente},
+        "aviso": aviso,
+        "compases": int(nbars),
+        "secciones": sections,
+        "cues": cue_list,
+        "features": features,
+    }
