@@ -27,7 +27,7 @@ from pathlib import Path
 from djhub import config as hubcfg
 from djhub.core import organizer as om
 from djhub.core import pipeline
-from djhub.core import ytdlp_update
+from djhub.core import app_update, notify, ytdlp_update
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
@@ -48,6 +48,8 @@ class App:
         self.queue: list[dict] = []     # playlists en cola: se procesan de a una, en orden
         self.qworker: threading.Thread | None = None
         self.qseq = 0
+        self.done_seq = 0         # contador de trabajos terminados (la UI avisa aunque terminen entre dos consultas)
+        self.done_log: list[dict] = []
 
     def add_log(self, text):
         lines = [ln for ln in text.splitlines() if ln.strip()]
@@ -150,7 +152,7 @@ def start_run(source: str, force=False, steps: dict | None = None, dest: str = "
     for u in urls or [""]:
         if u and u in known:
             continue
-        enqueue([u] if u else [], u or "Nuevas (carpeta de entrada)", steps, dest, kind="descarga" if u else "nuevas")
+        enqueue([u] if u else [], u or (job_label(om.audio_files(om.C["inbox"])) if om.C["inbox"].exists() else "Nuevas"), steps, dest, kind="descarga" if u else "nuevas")
         added += 1
     if not added:
         return {"ok": False, "error": "Esa playlist ya está en la cola"}
@@ -201,6 +203,16 @@ def queue_worker():
         item["status"] = "cancelada" if R.phase == "Cancelado" else "con error" if R.error else "lista"
         if item.get("kind", "descarga") in ("descarga", "biblioteca", "nuevas"):
             A.last_paths = list(R.done_paths)
+        snap = R.snapshot()
+        with A.lock:
+            A.done_seq += 1
+            A.done_log = (A.done_log + [{"seq": A.done_seq, "kind": item.get("kind", "descarga"), "label": item["label"], "status": item["status"],
+                                         "counts": snap["counts"], "tracks": len(snap["tracks"])}])[-20:]
+            entry, more = A.done_log[-1], any(q["status"] == "en cola" for q in A.queue)
+        try:
+            notify.job_done(entry, more, om.C["cfg"].get("notify_done", True) is not False)
+        except Exception:
+            pass
 
 
 def queue_state():
@@ -208,7 +220,7 @@ def queue_state():
     waiting = [q["id"] for q in A.queue if q["status"] == "en cola"]
     for q in A.queue[-30:]:
         snap = q["run"].snapshot() if q["run"] else None
-        first = (snap["tracks"][0].get("playlist") if snap and snap["tracks"] else None)
+        first = (snap["tracks"][0].get("playlist") if snap and snap["tracks"] and q.get("kind", "descarga") == "descarga" else None)
         out.append({"id": q["id"], "label": first or q["label"], "status": q["status"], "dest": q["dest"],
                     "n_urls": len(q["urls"]), "run": snap, "kind": q.get("kind", "descarga"),
                     "position": waiting.index(q["id"]) + 1 if q["id"] in waiting else None,
@@ -252,6 +264,14 @@ def retry(body: dict):
     return {"ok": True, "queued": sum(len(g["urls"]) for g in groups.values())}
 
 
+def job_label(paths, steps=()) -> str:
+    """Nombre de un trabajo sobre canciones (nunca la carpeta): 1 -> "Acción: Artista - Título"; varias -> "N canciones ..."."""
+    exp = list(steps or []) == ["exportar"]
+    if len(paths) == 1:
+        return f"{'Exportando' if exp else 'Procesando'}: {Path(paths[0]).stem}"
+    return f"{len(paths)} canciones {'exportándose' if exp else 'procesándose'}"
+
+
 def start_library(body: dict):
     from djhub.core import catalog
     paths = list(body.get("paths") or [])      # exactamente lo elegido; lista vacía no significa "todas"
@@ -272,7 +292,48 @@ def start_library(body: dict):
     def job(R):
         catalog.process(R, paths, steps, target=target)
 
-    return enqueue_job("biblioteca", f"Biblioteca: {len(paths)} canciones", job, key=(tuple(paths), tuple(steps)))
+    return enqueue_job("biblioteca", job_label(paths, steps), job, key=(tuple(paths), tuple(steps)))
+
+
+IMPORT_EXT = {".mp3", ".wav", ".flac", ".aiff", ".aif", ".m4a", ".ogg"}
+IMPORT_MAX = 500 * 1024 * 1024
+
+
+def save_import(name: str, stream, length: int) -> dict:
+    """Guarda un audio soltado en la ventana dentro de la bandeja (Nuevas). Nunca pisa: si existe, añade " (2)"."""
+    base = (name or "").replace("\\", "/").rsplit("/", 1)[-1]
+    ext = Path(base).suffix.lower()
+    if ext not in IMPORT_EXT:
+        return {"ok": False, "error": f"Formato no admitido: {ext or base}"}
+    if length <= 0 or length > IMPORT_MAX:
+        return {"ok": False, "error": "El archivo está vacío" if length <= 0 else "El archivo pesa más de 500 MB"}
+    stem = om.safe_name(Path(base).stem) or "audio"
+    d = om.C["inbox"]
+    d.mkdir(parents=True, exist_ok=True)
+    n, dest, f = 1, d / (stem + ext), None
+    while f is None:
+        try:
+            f = open(dest, "xb")
+        except FileExistsError:
+            n += 1
+            dest = d / f"{stem} ({n}){ext}"
+    got = 0
+    try:
+        with f:
+            while got < length:
+                b = stream.read(min(1 << 20, length - got))
+                if not b:
+                    break
+                f.write(b)
+                got += len(b)
+    except OSError as e:
+        got = -1
+        err = str(e)
+    if got != length:
+        with contextlib.suppress(OSError):
+            dest.unlink()
+        return {"ok": False, "error": "Se cortó la subida" if got >= 0 else f"No se pudo guardar: {err}"}
+    return {"ok": True, "path": str(dest), "name": dest.name}
 
 
 def missing_action(action: str, body: dict):
@@ -364,7 +425,8 @@ def get_state(since=0):
     st = {"first_run": first, "config_ok": A.config_ok, "config_msg": A.config_msg, "doctor": doctor(),
           "busy": A.busy, "run": A.run.snapshot() if A.run else None, "hardware": A.hardware, "vpn": A.vpn,
           "queue": queue_state(), "queue_busy": A.queue_busy, "jobs": jobs_summary(),
-          "log": A.log[since:], "log_next": len(A.log), "example": hubcfg.example(), "ytdlp": dict(ytdlp_update.STATE)}
+          "log": A.log[since:], "log_next": len(A.log), "example": hubcfg.example(), "ytdlp": dict(ytdlp_update.STATE),
+          "update": dict(app_update.STATE), "done_seq": A.done_seq, "done_log": list(A.done_log)}
     if A.config_ok:
         review = om.load_review() if not A.busy else []
         if any(i.get("type") == "genre" for i in review):          # punto de escucha para el ▶ de la revisión
@@ -501,6 +563,21 @@ def open_folder(what):
     return open_path(path)
 
 
+def reveal_file(raw):
+    """Abre el Explorador con la canción seleccionada (solo archivos de la biblioteca)."""
+    f = Path(raw)
+    try:
+        f.resolve().relative_to(om.C["root"].resolve())
+    except (ValueError, OSError):
+        return {"ok": False, "error": "La canción no está en tu biblioteca"}
+    if not f.exists():
+        return {"ok": False, "error": "El archivo ya no existe"}
+    if sys.platform.startswith("win"):
+        subprocess.Popen(["explorer", "/select,", str(f)])
+        return {"ok": True}
+    return {"ok": open_path(f.parent)}
+
+
 def open_path(path):
     if sys.platform.startswith("win"):
         os.startfile(str(path))  # noqa
@@ -588,6 +665,17 @@ class H(BaseHTTPRequestHandler):
         if path == "/":
             html = (STATIC / "index.html").read_text("utf-8")
             return self._send(200, html.replace("__TOKEN__", TOKEN), "text/html")
+        if path in _ICONS:                       # íconos de la ventana (barra de tareas nítida)
+            name, ctype = _ICONS[path]
+            data = (STATIC / name).read_bytes() if name else json.dumps(_MANIFEST).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "max-age=86400")
+            self.end_headers()
+            with contextlib.suppress(ConnectionError, OSError):
+                self.wfile.write(data)
+            return
         if not self._auth():
             return self._json({"error": "token"}, 403)
         if path == "/api/audio" and A.config_ok:
@@ -646,6 +734,15 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._auth():
             return self._json({"error": "token"}, 403)
+        if self.path.startswith("/api/import_file?"):
+            from urllib.parse import parse_qs, urlsplit
+            n = int(self.headers.get("Content-Length") or 0)
+            if not A.config_ok:
+                return self._json({"ok": False, "error": "Primero completa la configuración"})
+            if n > IMPORT_MAX:
+                self.close_connection = True
+                return self._json({"ok": False, "error": "El archivo pesa más de 500 MB"})
+            return self._json(save_import(parse_qs(urlsplit(self.path).query).get("name", [""])[0], self.rfile, n))
         try:
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
@@ -662,6 +759,19 @@ class H(BaseHTTPRequestHandler):
             if A.busy:
                 return self._json({"ok": False, "error": "Hay descargas en curso: actualiza cuando terminen"})
             return self._json(ytdlp_update.update(on_done=lambda: doctor(force=True)))
+        if p == "/api/focus":
+            notify.set_focus(body.get("focused", True))
+            return self._json({"ok": True})
+        if p == "/api/update/check":
+            return self._json({"ok": True, **app_update.check(force=True)})
+        if p == "/api/update/notes":
+            return self._json(app_update.notes_for(str(body.get("version") or "")))
+        if p == "/api/update/download":
+            return self._json(app_update.download())
+        if p == "/api/update/install":
+            if A.busy:
+                return self._json({"ok": False, "error": "Hay procesos en curso: instala cuando terminen"})
+            return self._json(app_update.install())
         if p == "/api/pickfolder":
             path = pick_folder(body.get("initial", ""))
             return self._json({"ok": path is not None, "path": path or ""})
@@ -711,6 +821,13 @@ class H(BaseHTTPRequestHandler):
             if A.busy:
                 return self._json({"ok": False, "error": "Espera a que termine el proceso en curso"})
             return self._json(catalog.delete(body.get("paths") or []))
+        if p == "/api/library/undo":
+            from djhub.core import catalog
+            if A.busy:
+                return self._json({"ok": False, "error": "Espera a que termine el proceso en curso"})
+            res = catalog.undo(body.get("moved") or {})
+            om.collection_index()
+            return self._json(res)
         if p in ("/api/library/edit", "/api/library/bulk"):
             from djhub.core import catalog
             if A.busy:
@@ -753,6 +870,8 @@ class H(BaseHTTPRequestHandler):
             return self._json(rename_genre(body.get("old", ""), body.get("new", "")))
         if p == "/api/open":
             try:
+                if body.get("reveal"):
+                    return self._json(reveal_file(body["reveal"]))
                 return self._json({"ok": open_folder(body.get("what"))})
             except Exception as e:  # noqa
                 return self._json({"ok": False, "error": str(e)})
@@ -777,10 +896,136 @@ def open_ui(url: str, app: bool):
         try:
             subprocess.Popen([exe, f"--app={url}?app=1", f"--user-data-dir={prof}", "--window-size=1400,900", "--no-first-run"],
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if sys.platform.startswith("win"):
+                threading.Thread(target=_fix_taskbar_icon, daemon=True).start()
             return
         except OSError:
             pass
     webbrowser.open(url)
+
+
+_ICONS = {"/favicon.ico": ("images.ico", "image/x-icon"), "/icon-192.png": ("icon-192.png", "image/png"),
+          "/icon-512.png": ("icon-512.png", "image/png"), "/manifest.json": ("", "application/manifest+json")}
+_MANIFEST = {"name": "DJ hub", "short_name": "DJ hub", "display": "standalone", "background_color": "#0D0D1F",
+             "theme_color": "#0D0D1F", "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                                                 {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+
+
+def _find_window(title: str = "DJ hub"):
+    """Windows: hwnd de la ventana visible con ese título exacto, o None."""
+    if not sys.platform.startswith("win"):
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def cb(hwnd, _):
+            if user32.IsWindowVisible(hwnd):
+                n = user32.GetWindowTextLengthW(hwnd)
+                buf = ctypes.create_unicode_buffer(n + 1)
+                user32.GetWindowTextW(hwnd, buf, n + 1)
+                if buf.value == title:
+                    found.append(hwnd)
+                    return False
+            return True
+        user32.EnumWindows(cb, 0)
+        return found[0] if found else None
+    except Exception:
+        return None
+
+
+def _focus_window(title: str = "DJ hub") -> bool:
+    """Windows: si la ventana de DJ hub ya está abierta, la trae al frente (en vez de abrir otra)."""
+    hwnd = _find_window(title)
+    if not hwnd:
+        return False
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)           # SW_RESTORE
+        user32.keybd_event(0x12, 0, 0, 0)        # Alt: Windows permite pasar el foco
+        user32.keybd_event(0x12, 0, 2, 0)
+        user32.SetForegroundWindow(hwnd)
+        return True
+    except Exception:
+        return False
+
+
+def _set_app_id(hwnd, app_id="DJhub.App"):
+    """AppUserModelID de la ventana = el del acceso directo: se agrupan en la barra de tareas."""
+    import ctypes
+    from ctypes import wintypes
+    class GUID(ctypes.Structure):
+        _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint16), ("c", ctypes.c_uint16), ("d", ctypes.c_ubyte * 8)]
+
+    class KEY(ctypes.Structure):
+        _fields_ = [("fmtid", GUID), ("pid", wintypes.DWORD)]
+
+    class PV(ctypes.Structure):          # PROPVARIANT: VT_LPWSTR (31) + puntero
+        _fields_ = [("vt", ctypes.c_ushort), ("r", ctypes.c_ushort * 3), ("p", ctypes.c_void_p), ("pad", ctypes.c_void_p)]
+    iid = GUID(0x886D8EEB, 0x8CF2, 0x4446, (ctypes.c_ubyte * 8)(0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99))   # IPropertyStore
+    key = KEY(GUID(0x9F4C2855, 0x9F79, 0x4B39, (ctypes.c_ubyte * 8)(0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3)), 5)
+    ps = ctypes.c_void_p()
+    shell32 = ctypes.windll.shell32
+    shell32.SHGetPropertyStoreForWindow.argtypes = [wintypes.HWND, ctypes.c_void_p, ctypes.c_void_p]
+    hr = shell32.SHGetPropertyStoreForWindow(hwnd, ctypes.byref(iid), ctypes.byref(ps))
+    if hr != 0 or not ps:
+        return f"sin almacén hr={hr}"
+    buf = ctypes.create_unicode_buffer(app_id)
+    pv = PV(31, (ctypes.c_ushort * 3)(), ctypes.cast(buf, ctypes.c_void_p).value, 0)
+    vt = ctypes.cast(ctypes.cast(ps, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+    set_value = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(vt[6])
+    set_value(ps, ctypes.byref(key), ctypes.byref(pv))
+    ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt[2])(ps)     # Release
+    return 0
+
+
+def _set_window_icon(hwnd, ico: str):
+    """Edge/Chrome en modo app usan el favicon (pixelado en la barra de tareas): pone images.ico en grande y pequeño."""
+    import ctypes
+    user32 = ctypes.windll.user32
+    user32.LoadImageW.restype = ctypes.c_void_p
+    big = user32.LoadImageW(None, ico, 1, 256, 256, 0x10)        # IMAGE_ICON, LR_LOADFROMFILE
+    small = user32.LoadImageW(None, ico, 1, user32.GetSystemMetrics(49), user32.GetSystemMetrics(50), 0x10)   # SM_CXSMICON/CYSMICON
+    user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+    user32.SetClassLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+    for h, kind, gcl in ((big, 1, -14), (small, 0, -34)):
+        if h:
+            user32.SendMessageW(hwnd, 0x0080, kind, h)           # WM_SETICON
+            user32.SetClassLongPtrW(hwnd, gcl, h)
+    return (big, small)
+
+
+def _fix_taskbar_icon():
+    """Hilo: espera la ventana de DJ hub (hasta ~20 s) y le pone el icono bueno; lo repite porque Edge lo pisa al cargar el favicon."""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        ico = str(Path(__file__).parent / "static" / "images.ico")
+        end, hwnd = time.time() + 20, None
+        while not hwnd and time.time() < end:
+            hwnd = _find_window()
+            if not hwnd:
+                time.sleep(0.5)
+        notify.dlog(f"icono ventana: encontrada={bool(hwnd)} hwnd={hwnd}")
+        if not hwnd:
+            return
+        try:
+            notify.dlog(f"icono ventana: AUMID hr={_set_app_id(hwnd)}")
+        except Exception as e:
+            notify.dlog(f"icono ventana: AUMID error {e!r}")
+        for i in range(4):
+            try:
+                notify.dlog(f"icono ventana: intento {i + 1} manijas={_set_window_icon(hwnd, ico)}")
+            except Exception as e:
+                notify.dlog(f"icono ventana: error {e!r}")
+            time.sleep(3)
+    except Exception as e:
+        notify.dlog(f"icono ventana: {e!r}")
 
 
 def _running_instance(port: int) -> bool:
@@ -813,8 +1058,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if sys.executable.lower().endswith("pythonw.exe"):
         _hide_consoles()
-    if _running_instance(args.port):                 # ya está abierto: solo mostrar la ventana
-        if not args.no_open:
+    if _running_instance(args.port):                 # ya está abierto: traer su ventana al frente
+        if not args.no_open and not (args.app and _focus_window()):
             open_ui(f"http://127.0.0.1:{args.port}/", args.app)
         return 0
     if hubcfg.config_path().exists():
@@ -845,6 +1090,10 @@ def main(argv=None):
     threading.Thread(target=watch_vpn, daemon=True).start()
     if not os.environ.get("DJHUB_YTDLP"):
         threading.Thread(target=ytdlp_update.watch, daemon=True).start()
+    if sys.platform.startswith("win"):
+        threading.Thread(target=notify.setup, args=(Path(__file__).resolve().parent.parent.parent, Path(__file__).parent / "static" / "images.ico"), daemon=True).start()
+    if not os.environ.get("DJHUB_NOUPDATE"):
+        threading.Thread(target=app_update.watch, daemon=True).start()
     d = doctor()
     if not d["ok"]:
         print(f"! Faltan herramientas: {', '.join(d['missing'])}. {d['help']}")

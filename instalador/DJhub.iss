@@ -37,12 +37,14 @@ Source: "..\design-system\*"; DestDir: "{app}\design-system"; Flags: recursesubd
 Source: "instalar.ps1"; DestDir: "{app}\instalador"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\DJ hub"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-X utf8 -m djhub --app --auto-cerrar"; WorkingDir: "{app}"; IconFilename: "{app}\djhub\ui\static\images.ico"
-Name: "{autodesktop}\DJ hub"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-X utf8 -m djhub --app --auto-cerrar"; WorkingDir: "{app}"; IconFilename: "{app}\djhub\ui\static\images.ico"; Tasks: desktopicon
+Name: "{autoprograms}\DJ hub"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-X utf8 -m djhub --app --auto-cerrar"; WorkingDir: "{app}"; IconFilename: "{app}\djhub\ui\static\images.ico"; AppUserModelID: "DJhub.App"
+Name: "{autodesktop}\DJ hub"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-X utf8 -m djhub --app --auto-cerrar"; WorkingDir: "{app}"; IconFilename: "{app}\djhub\ui\static\images.ico"; AppUserModelID: "DJhub.App"; Tasks: desktopicon
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\instalador\instalar.ps1"" -SoloEntorno -SinAccesos -SinPausa -Destino ""{app}"""; StatusMsg: "Descargando Python, librerías, ffmpeg y modelos (5 a 15 minutos)…"; Flags: waituntilterminated
 Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-X utf8 -m djhub --app --auto-cerrar"; WorkingDir: "{app}"; Description: "Abrir DJ hub"; Flags: postinstall nowait skipifsilent
+; tras una actualización silenciosa desde la app (Instalar y reiniciar): vuelve a abrir DJ hub
+Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-X utf8 -m djhub --app --auto-cerrar"; WorkingDir: "{app}"; Flags: nowait; Check: WizardSilent
 
 [UninstallDelete]
 ; solo lo que instaló DJ hub; tu música y tu configuración no se tocan

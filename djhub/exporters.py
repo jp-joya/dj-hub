@@ -142,6 +142,34 @@ def rekordbox_path(raw: dict) -> Path:
     return hubcfg.base_dir(raw) / "_config" / "rekordbox.xml"
 
 
+_XML_PATHS: dict = {}
+
+
+def xml_paths(raw: dict) -> set:
+    """Rutas (normcase) que están en el XML de rekordbox que generó DJ hub. Caché por fecha del archivo."""
+    from urllib.parse import unquote
+    p = rekordbox_path(raw)
+    try:
+        mt = p.stat().st_mtime
+    except OSError:
+        return set()
+    if _XML_PATHS.get("key") == (str(p), mt):
+        return _XML_PATHS["paths"]
+    out = set()
+    try:
+        for _, el in ET.iterparse(str(p)):
+            if el.tag == "TRACK" and el.get("Location"):
+                s = unquote(el.get("Location").replace("file://localhost", "", 1))
+                if len(s) > 2 and s[0] == "/" and s[2] == ":":       # /D:/... -> D:/...
+                    s = s[1:]
+                out.add(os.path.normcase(os.path.normpath(s)))
+            el.clear()
+    except (ET.ParseError, OSError):
+        return set()
+    _XML_PATHS.update(key=(str(p), mt), paths=out)
+    return out
+
+
 def export_rekordbox(raw: dict, out: Path | None = None, log=print) -> Path:
     root = Path(raw["music_root"])
     tracks = library_tracks(root)

@@ -2,6 +2,7 @@
 y procesar en lote las que falten, eligiendo los pasos."""
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 from pathlib import Path
@@ -58,6 +59,8 @@ def scan() -> dict:
     from djhub.analyzer import rekordbox_keys as rbk
     use_rb = rbk.enabled(om.C["raw"])
     rb_ok = rbk.available() and not rbk.load()["error"]
+    from djhub import exporters as _exp
+    rb_xml = _exp.xml_paths(om.C["raw"]) if _exp.target(om.C["raw"]) == "rekordbox" or rb_ok else set()
     for folder in folders:
         for p in om.audio_files(root / folder, recursive=True):
             v = cache.get(os.path.normcase(str(p)))
@@ -83,6 +86,7 @@ def scan() -> dict:
                    "genre_ok": analyzed and bool(v.get("genero")) and (not suggested or suggested == folder),
                    "in_vdj": os.path.normcase(str(p)) in vdj_paths if vdj_paths is not None else None,
                    "in_rb": rbk.in_collection(p) if rb_ok else None,
+                   "in_rb_xml": os.path.normcase(os.path.normpath(str(p))) in rb_xml,
                    "tags": list((v or {}).get("tags") or []),
                    "dur": round(float((v or {}).get("duracion") or 0), 1), "size": st.st_size}
             from djhub.analyzer.key import compatible
@@ -101,7 +105,8 @@ def scan() -> dict:
               "genero_distinto": sum(r["analyzed"] and not r["genre_ok"] for r in rows),
               "fuera_de_vdj": sum(r["in_vdj"] is False for r in rows),
               "fuera_de_rb": sum(r["in_rb"] is False for r in rows),
-              "sin_exportar": sum(not r["in_vdj"] and not r["in_rb"] for r in rows)}
+              "sin_exportar": sum(not r["in_vdj"] and not r["in_rb"] and not r["in_rb_xml"] for r in rows),
+              "rb_por_importar": sum(bool(r["in_rb_xml"] and r["in_rb"] is False) for r in rows)}
     groups = find_dups(rows)
     counts["repetidas"] = sum(len(g) - 1 for g in groups)
     return {"tracks": rows, "counts": counts, "folders": folders, "vdj": vdj_paths is not None, "rb": rb_ok}
@@ -176,7 +181,7 @@ def process(R: pipeline.Run, paths: list[str], steps: list[str], target: str | N
     files = [Path(p) for p in paths if Path(p).exists()]
     for p in files:
         a, t = p.stem.split(" - ", 1) if " - " in p.stem else ("", p.stem)
-        R.add(str(p), a, t, playlist=p.parent.name, file=p.name, folder=p.parent.name)
+        R.add(str(p), a, t, playlist="", file=p.name, folder=p.parent.name)
     analyzer = None
     cache = {os.path.normcase(k): v for k, v in _cache().items()}
     try:
@@ -594,7 +599,7 @@ def delete(paths: list[str]) -> dict:
     """Mueve canciones a la papelera (_papelera/<fecha>); nunca borra de verdad."""
     from djhub.analyzer import cache as acache
     root = om.C["root"].resolve()
-    done, errors = [], []
+    done, errors, moved = [], [], {}
     for raw in paths:
         p = Path(raw)
         try:
@@ -606,22 +611,106 @@ def delete(paths: list[str]) -> dict:
             errors.append(f"{p.name}: el archivo ya no existe")
             continue
         try:
-            om.trash_file(p)
+            moved[str(p)] = str(om.trash_file(p))
             done.append(os.path.normcase(str(p)))
         except OSError as e:
             errors.append(f"{p.name}: {e}")
     if done:
         gone = set(done)
+        to_trash = {os.path.normcase(o): t for o, t in moved.items()}
+        kept = {}
 
         def fn(c):
             for k in [k for k in c if os.path.normcase(k) in gone]:
-                c.pop(k, None)
+                kept[to_trash[os.path.normcase(k)]] = c.pop(k, None)      # el análisis se guarda aparte: "Deshacer" lo devuelve
         acache.update(fn)
+        _trash_cache_save(kept)
         try:
             om.collection_index()
         except Exception:
             pass
-    return {"ok": True, "deleted": len(done), "errors": errors}
+    return {"ok": True, "deleted": len(done), "errors": errors, "moved": moved}
+
+
+def _fresh(v: dict, path: str):
+    with contextlib.suppress(OSError):
+        st = Path(path).stat()
+        v.update(size=st.st_size, mtime=st.st_mtime)
+
+
+def _trash_cache_path() -> Path:
+    return om.C["cfgdir"] / "papelera_analisis.json"
+
+
+def _trash_cache_save(kept: dict):
+    """Análisis (BPM, energía, key, cues) de lo que se movió a la papelera, por ruta en la papelera."""
+    kept = {k: v for k, v in kept.items() if v}
+    if not kept:
+        return
+    try:
+        d = om.jload(_trash_cache_path(), {})
+        d.update(kept)
+        om.jsave(_trash_cache_path(), d)
+    except OSError:
+        pass
+
+
+def undo(moved: dict) -> dict:
+    """Deshace borrar/mover: devuelve cada archivo de su ruta actual (`moved` = {original: actual}) a la original.
+    Nunca pisa ni borra: si el destino ya existe o el archivo no está, lo salta y lo informa."""
+    from djhub.analyzer import cache as acache
+    root = om.C["root"].resolve()
+    srcs = [root] + ([om.C["trash"].resolve()] if om.C.get("trash") else [])     # la papelera puede estar fuera de la biblioteca
+    back, skipped = {}, []
+    for orig, cur in (moved or {}).items():
+        o, c = Path(orig), Path(cur)
+        try:
+            o.resolve().relative_to(root)
+            if not any(c.resolve().is_relative_to(b) for b in srcs):
+                raise ValueError
+        except (ValueError, OSError):
+            skipped.append(f"{o.name}: fuera de tu biblioteca")
+            continue
+        if not c.is_file():
+            skipped.append(f"{o.name}: el archivo ya no está en {c.parent.name}")
+        elif o.exists():
+            skipped.append(f"{o.name}: ya existe en {o.parent.name}")
+        else:
+            try:
+                o.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(c), str(o))
+                back[os.path.normcase(str(c))] = str(o)
+            except OSError as e:
+                skipped.append(f"{o.name}: {e}")
+    if back:
+        try:
+            side = om.jload(_trash_cache_path(), {})
+        except OSError:
+            side = {}
+        saved = {os.path.normcase(k): (k, v) for k, v in side.items()}
+
+        def fn(cc):
+            for k in [k for k in cc if os.path.normcase(k) in back]:      # movido dentro de la biblioteca: cambia la clave
+                v = cc.pop(k)
+                _fresh(v, back[os.path.normcase(k)])
+                cc[back[os.path.normcase(k)]] = v
+            for nk, dest in back.items():                                 # sacado de la papelera: vuelve su análisis
+                if nk in saved and dest not in cc:
+                    v = dict(saved[nk][1])
+                    _fresh(v, dest)
+                    cc[dest] = v
+        acache.update(fn)
+        if any(nk in saved for nk in back):
+            for nk in back:
+                if nk in saved:
+                    side.pop(saved[nk][0], None)
+            with contextlib.suppress(OSError):
+                om.jsave(_trash_cache_path(), side)
+        try:
+            om.collection_index()
+        except Exception:
+            pass
+    return {"ok": True, "restored": len(back), "skipped": skipped}
 
 
 def dismiss(paths: list[str]) -> int:
@@ -647,7 +736,7 @@ def bulk_edit(paths: list[str], ch: dict) -> dict:
     madd = clean_tags(ch.get("mytags_add"))
     mrem = {t.casefold() for t in clean_tags(ch.get("mytags_remove"))}
     ch = {k: v for k, v in ch.items() if k in ("folder", "subgenre", "energy", "artist") and v not in (None, "")}
-    ok, errors = 0, []
+    ok, errors, moved = 0, [], {}
     for p in paths:
         one = dict(ch)
         if add or rem:                                  # etiquetas de subgénero: añadir / quitar en cada canción
@@ -661,6 +750,8 @@ def bulk_edit(paths: list[str], ch: dict) -> dict:
         r = edit(p, one)
         if r["ok"]:
             ok += 1
+            if os.path.normcase(r["path"]) != os.path.normcase(p):
+                moved[p] = r["path"]
         else:
             errors.append(f"{Path(p).name}: {r['error']}")
-    return {"ok": True, "edited": ok, "errors": errors[:10]}
+    return {"ok": True, "edited": ok, "errors": errors[:10], "moved": moved}

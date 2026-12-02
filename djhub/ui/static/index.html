@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <title>DJ hub</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2322C55E'/%3E%3Cpath d='M7 18v-4M11 22V10M15 25V7M19 20v-8M23 23V9M27 17v-2' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0D0D1F">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap">
 <style>
@@ -174,6 +178,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .modal-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--surface-3); border: 1px solid var(--border-2);
   padding: 10px 16px; border-radius: 11px; font-size: 13.5px; opacity: 0; transition: .25s; z-index: 20; pointer-events: none; }
+.toast.act { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding-right: 10px; }
 .toast.show { opacity: 1; transform: translateX(-50%); } .toast.bad { border-color: rgba(207, 127, 118, .5); color: var(--bad); }
 kbd { font: 11px ui-monospace, monospace; padding: 1px 5px; border: 1px solid var(--border-2); border-radius: 4px; color: var(--muted); }
 @media (max-width: 640px) { .track { grid-template-columns: 18px 1fr; } .meta { grid-column: 2; justify-content: flex-start; } .hero h1 { font-size: 22px; } }
@@ -283,6 +288,28 @@ select.dest:focus { border-color: var(--accent); color: var(--text); }
 .cue-list { display: grid; gap: 6px; }
 .cue-row { display: grid; grid-template-columns: 24px 1fr 110px auto auto auto; gap: 6px; align-items: center; }
 .cue-n { width: 22px; height: 22px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-2); display: grid; place-items: center; font-size: 12px; font-weight: 650; }
+[tabindex="-1"]:focus { outline: none; }
+.lib-table tbody tr { user-select: none; }
+.lib-table td .edit.del:hover { color: var(--bad); }
+.lib-loading { min-height: calc(100vh - 190px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; color: #fff; font-size: clamp(26px, 4vw, 44px); font-weight: 600; text-align: center; letter-spacing: -.01em; }
+.lib-loading > span { animation: ll-in .6s var(--ease-out, ease-out) both .1s; }
+.ll-ring { position: relative; width: 84px; height: 84px; display: grid; place-items: center; border-radius: 50%; animation: ll-glow 2.2s ease-in-out infinite; }
+.ll-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 6px solid var(--border-2); border-top-color: var(--accent); border-right-color: var(--accent); animation: spin 1s linear infinite; }
+.ll-eq { display: flex; align-items: center; gap: 4px; height: 34px; }
+.ll-eq i { width: 5px; height: 100%; border-radius: 3px; background: var(--accent); transform-origin: center; animation: ll-eq 1.1s ease-in-out infinite; }
+.ll-eq i:nth-child(2) { animation-delay: -.25s; } .ll-eq i:nth-child(3) { animation-delay: -.5s; } .ll-eq i:nth-child(4) { animation-delay: -.75s; } .ll-eq i:nth-child(5) { animation-delay: -.1s; }
+@keyframes ll-eq { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(1); } }
+@keyframes ll-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes ll-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } 50% { box-shadow: 0 0 28px 4px rgba(34, 197, 94, .28); } }
+@media (prefers-reduced-motion: reduce) { .ll-ring, .ll-ring::before, .ll-eq i, .lib-loading > span { animation: none; } .ll-eq i { transform: scaleY(.6); } }
+.rbnote { position: relative; } .rbnote .rb-x { margin-left: auto; flex: none; align-self: flex-start; }
+.job-clear { display: flex; justify-content: flex-end; padding: 4px 12px 2px; }
+.qitem.go { cursor: pointer; }
+.ctxm { position: fixed; z-index: 70; min-width: 210px; max-width: 280px; max-height: 70vh; overflow: auto; padding: 5px; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 11px; box-shadow: var(--shadow-lg); }
+.ctxm button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; border-radius: 7px; cursor: pointer; }
+.ctxm button:hover, .ctxm button:focus-visible { background: var(--surface-3); outline: none; } .ctxm button:disabled { color: var(--faint); cursor: default; background: transparent; }
+.ctxm button.bad { color: var(--bad); } .ctxm hr { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; } .ctxm .ctx-h { padding: 4px 10px; font-size: 12px; color: var(--faint); }
+.drop-main .icon-btn#upbtn { flex: none; }
 .lib-table td .edit { border: 0; background: transparent; color: var(--faint); cursor: pointer; font-size: 14px; padding: 4px 6px; border-radius: 6px; }
 .lib-table td .edit:hover { color: var(--text); background: var(--surface-3); }
 .lib-table tbody tr { cursor: default; }
@@ -365,6 +392,12 @@ select.dest:focus { border-color: var(--accent); color: var(--text); }
 @keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 .bar > i::after, .tprog > i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .35), transparent); animation: shimmer 1.6s linear infinite; }
 /* logo ecualizador: se mueve mientras hay canciones procesándose */
+.logo { display: inline-flex; align-items: center; gap: .26em; font-family: var(--font-display); font-weight: 700; letter-spacing: -.035em; line-height: 1; color: #fff; white-space: nowrap; }
+.logo .pill { background: linear-gradient(135deg, var(--accent-2), var(--accent)); color: var(--bg, #0D0D1F); padding: .06em .26em .12em; border-radius: .3em; box-shadow: 0 .08em .4em rgba(34, 197, 94, .3); letter-spacing: -.03em; }
+.brand .logo { font-size: 21px; }
+@keyframes logoGlow { 0%, 100% { box-shadow: 0 .08em .4em rgba(34, 197, 94, .3); } 50% { box-shadow: 0 .08em .7em rgba(34, 197, 94, .6); } }
+body:has(.dot.trabajando) .logo .pill { animation: logoGlow 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { body:has(.dot.trabajando) .logo .pill { animation: none; } }
 .brand svg path { transform-box: fill-box; transform-origin: center; }
 @keyframes eq { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.45); } }
 body:has(.dot.trabajando) .brand svg path { animation: eq .9s var(--ease-out) infinite; }
@@ -570,7 +603,7 @@ body.bp-open .nowplaying { display: none; }
 }
 /* botón Actualizar */
 .btn-refresh { position: relative; overflow: hidden; min-width: 116px; gap: 6px; }
-.btn-refresh .rf-fill { position: absolute; inset: 0; background: var(--accent-soft); transform-origin: left; transform: scaleX(0); transition: transform 2500ms var(--ease-out), opacity var(--dur) var(--ease-out); pointer-events: none; }
+.btn-refresh .rf-fill { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(34, 197, 94, .22), rgba(34, 197, 94, .6)); box-shadow: inset -2px 0 0 var(--accent-2); transform-origin: left; transform: scaleX(0); transition: transform 2500ms var(--ease-out), opacity var(--dur) var(--ease-out); pointer-events: none; }
 .btn-refresh.fade .rf-fill { opacity: 0; }
 .btn-refresh .rf-ic, .btn-refresh .rf-l { position: relative; }
 .btn-refresh .rf-ic { display: inline-flex; transition: transform var(--dur-slow) var(--ease-spring); }
@@ -580,11 +613,16 @@ body.bp-open .nowplaying { display: none; }
 .btn-refresh.loading, .btn-refresh.done { opacity: 1; cursor: default; border-color: var(--accent-line); }
 .btn-refresh.loading:disabled, .btn-refresh.done:disabled { opacity: 1; }
 .btn-refresh.loading .rf-ic { animation: rfSpin 900ms linear infinite; }
-.btn-refresh.done { color: var(--accent-2); }
+.btn-refresh.loading { color: #fff; }
+.btn-refresh.done { color: var(--accent-ink); border-color: var(--accent); font-weight: 600; box-shadow: 0 0 0 3px var(--accent-soft), 0 4px 14px rgba(34, 197, 94, .3); animation: rfPop .45s var(--ease-spring); }
+.btn-refresh.done .rf-fill { background: var(--accent); box-shadow: none; }
+.btn-refresh.done .rf-ic { animation: rfCheck .4s var(--ease-spring); }
+@keyframes rfPop { 0% { transform: scale(.96); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+@keyframes rfCheck { from { transform: scale(.3) rotate(-40deg); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes rfSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .hero, .hero-t, .btn-refresh .rf-fill, .btn-refresh .rf-ic { transition: none !important; }
-  .btn-refresh.loading .rf-ic { animation: none !important; }
+  .btn-refresh.loading .rf-ic, .btn-refresh.done, .btn-refresh.done .rf-ic { animation: none !important; }
 }
 /* cabecera fija (escritorio) */
 @media (min-width: 901px) {
@@ -722,7 +760,17 @@ body:has(#nowplaying) .ytn { bottom: 84px; }
 .dest-wrap { margin-left: auto; }
 .hint:empty { display: none; }
 #view-proc.compact .hero { padding-bottom: 12px; }
-body:has(.drawer.open) .nowplaying, body:has(.drawer.open) #ytn { display: none; }
+body:has(.drawer.open) .nowplaying, body:has(.drawer.open) #ytn, body:has(.drawer.open) #upn { display: none; }
+.ytn.upn { left: auto; right: 16px; flex-direction: column; gap: 8px; }
+.upn .up-notes { white-space: pre-wrap; max-height: 160px; overflow: auto; font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+.upn .up-bar { height: 6px; border-radius: 3px; background: var(--surface-3); margin-top: 8px; overflow: hidden; } .upn .up-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.dropov { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; font-size: 24px; font-weight: 600; background: rgba(13, 13, 31, .78); color: var(--text); pointer-events: none; }
+.dropov.show { display: flex; } .dropov span { padding: 36px 56px; border: 2px dashed var(--accent); border-radius: 18px; }
+.upprog { position: fixed; right: 16px; bottom: 16px; z-index: 30; min-width: 240px; max-width: 340px; padding: 10px 14px; border-radius: 11px; background: var(--surface-3); border: 1px solid var(--border-2); font-size: 12.5px; }
+.upprog .up-bar { height: 5px; border-radius: 3px; background: var(--surface-2); margin-top: 6px; overflow: hidden; } .upprog .up-bar i { display: block; height: 100%; background: var(--accent); }
+.lib-table tr.hl > td { box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent); }
+.kbd-list { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 13.5px; margin: 0 0 6px; } .kbd-list dt { text-align: right; } .kbd-list dd { margin: 0; color: var(--muted); }
+
 /* ===== v2.4 · Biblioteca ===== */
 #view-lib .lib-head h1 { margin: 0; }
 #view-lib .lib-head .btn-refresh { margin-left: auto; }
@@ -846,11 +894,15 @@ body:has(.ytn.show) #view-proc:not(.compact) .hero { padding-bottom: 130px; }
 @media (max-width: 720px) { .hero h1.hero-t { font-size: 52px; margin-bottom: 32px; } .hero-t svg { width: 46px; height: 46px; } }
 html.app body { min-width: 1000px; min-height: 640px; }
 /* v2.5b · título sin recorte y pads completos en el editor */
-.hero h1.hero-t { padding: .04em .14em .06em; }
+.hero h1.hero-t { padding: .1em .3em .16em; margin-bottom: 40px; }
 .bp-card.editing .bp-wave { height: 84px; }
 .bp-card.editing .bp-cues { margin-top: 12px; }
 .bp-card.editing .bp-pads { margin-bottom: 4px; }
 .bp-foot { position: static; margin: 16px 0 0; padding: 12px 0 0; }
+/* v2.6 · aviso de rekordbox por importar */
+.rbnote { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 10px 16px; font-size: 12.5px; color: var(--muted); background: var(--warn-soft); border-bottom: 1px solid var(--border); }
+.rbnote .icon { color: var(--warn); flex: none; margin-top: 2px; } .rbnote b { color: var(--text); font-weight: 600; }
+body.app-fixed #lib-rbnote { flex: none; }
 </style>
 </head>
 <body class="booting">
@@ -858,8 +910,7 @@ html.app body { min-width: 1000px; min-height: 640px; }
 <div class="wrap">
   <header>
     <div class="brand">
-      <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#22C55E"/><path d="M7 18v-4M11 22V10M15 25V7M19 20v-8M23 23V9M27 17v-2" stroke="white" stroke-width="2.4" stroke-linecap="round"/></svg>
-      DJ hub
+      <span class="logo" role="img" aria-label="DJ hub"><span>DJ</span><span class="pill">hub</span></span>
     </div>
     <div class="tabs"><span class="tab-ind" aria-hidden="true"></span><button class="tab on" id="tab-proc" onclick="setView('proc')">Descarga</button>
       <button class="tab" id="tab-work" onclick="setView('work')">Procesamiento</button>
@@ -872,17 +923,19 @@ html.app body { min-width: 1000px; min-height: 640px; }
 
   <div id="view-proc">
   <section class="hero">
-    <h1 class="hero-t"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#22C55E"/><path d="M7 18v-4M11 22V10M15 25V7M19 20v-8M23 23V9M27 17v-2" stroke="white" stroke-width="2.4" stroke-linecap="round"/></svg><span>DJ hub</span></h1>
+    <h1 class="hero-t"><span class="logo" role="img" aria-label="DJ hub"><span>DJ</span><span class="pill">hub</span></span></h1>
     <div id="doctor"></div>
     <form class="drop" id="form" autocomplete="off">
       <div class="drop-main">
         <input id="src" placeholder="Pega links de SoundCloud o YouTube para descargar" spellcheck="false" aria-label="Links de SoundCloud o YouTube">
         <span class="vpn" id="vpn" title="Estado de la VPN"><i></i><span>VPN</span></span>
+        <button class="icon-btn" id="upbtn" type="button" onclick="$('upfile').click()" title="Subir archivos" aria-label="Subir archivos"></button>
         <button class="btn btn-primary" id="go" type="submit">Procesar</button>
       </div>
       <div class="drop-opts">
         <div class="toggles" id="steps" aria-label="Qué hacer con cada canción"></div>
         <label class="dest-wrap"><span class="dest-ic" id="dest-ic" aria-hidden="true"></span><select class="dest" id="dest" title="Carpeta a la que va todo lo de este proceso" onchange="destChanged(this)"></select></label>
+        <input type="file" id="upfile" hidden multiple accept="audio/*,.mp3,.wav,.flac,.aiff,.aif,.m4a,.ogg" onchange="importFiles([...this.files]);this.value=''">
       </div>
     </form>
     <div class="hint" id="hint"></div>
@@ -920,6 +973,7 @@ html.app body { min-width: 1000px; min-height: 640px; }
 const TOKEN = "__TOKEN__";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const api = (p, body) => fetch(p, {method: body ? "POST" : "GET", headers: {"X-Token": TOKEN, "Content-Type": "application/json"},
   body: body ? JSON.stringify(body) : undefined}).then(r => r.json()).catch(() => ({ok: false, error: "No hay conexión con DJ hub (¿lo cerraste?)"}));
 const _ic = d => `<svg class="icon" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -959,9 +1013,26 @@ let procSub = "queue"; try { procSub = localStorage.getItem("djhub.procsub") ===
 let S = null, logNext = 0, logLines = [], timer = null, reviewDraft = {}, wizStep = 0, wiz = {};
 let view = "proc", wasBusy = false, LIB = null, libFilter = "", libFolder = "", libQuery = "", libSel = new Set(), openGroups = {};
 
-function toast(msg, bad) {
-  const t = $("toast"); t.textContent = msg; t.className = "toast show" + (bad ? " bad" : "");
-  clearTimeout(t._h); t._h = setTimeout(() => t.className = "toast", 3200);
+let UNDO = null, libHL = null;
+function toast(msg, bad, act) {   // act = {label, fn, ms}: botón dentro del aviso (p. ej. Deshacer)
+  const t = $("toast"); t.textContent = msg; t.className = "toast show" + (bad ? " bad" : "") + (act ? " act" : "");
+  if (!act) UNDO = null;
+  if (act) { const b = document.createElement("button"); b.className = "btn btn-ghost btn-sm"; b.textContent = act.label; b.onclick = () => { t.className = "toast"; act.fn(); }; t.appendChild(b); }
+  clearTimeout(t._h); t._h = setTimeout(() => { t.className = "toast"; if (act) UNDO = null; }, act ? act.ms || 10000 : 3200);
+}
+// deshacer borrar/mover: aviso con botón 10 s (y Ctrl+Z mientras se ve)
+function offerUndo(msg, moved) {
+  if (!moved || !Object.keys(moved).length) return toast(msg);
+  toast(msg, false, {label: "Deshacer", ms: 10000, fn: doUndo}); UNDO = {moved};
+}
+async function doUndo() {
+  const u = UNDO; if (!u) return; UNDO = null;
+  const r = await api("/api/library/undo", {moved: u.moved});
+  if (!r || r.ok === false) return toast((r && r.error) || "No se pudo deshacer", true);
+  const n = r.restored || 0, sk = (r.skipped || []).length;
+  toast((n ? `${n} ${n === 1 ? "canción devuelta" : "canciones devueltas"} a su sitio` : "No se devolvió nada") + (sk ? ` · ${sk === 1 ? "1 omitida" : sk + " omitidas"} (${r.skipped[0]})` : ""), !n || !!sk);
+  if (view === "work") loadWork(true);
+  loadLibrary(true);
 }
 function setHtml(el, html, force) {
   if (!el || el._html === html) return false;
@@ -984,7 +1055,7 @@ async function refresh() {
   const tgt = ((st.config || {}).export || {}).target || "virtualdj";
   if (window._lastTarget !== tgt && !document.activeElement?.classList?.contains("tsel")) { window._lastTarget = tgt; renderSteps(); }
   if (st.first_run && !$("wizard").classList.contains("open")) openWizard();
-  renderDoctor(); renderHint(); renderRun(true); renderReview(); renderIdle(); renderVpn(); renderLibStatus(); renderYtdlp();
+  renderDoctor(); renderHint(); renderRun(true); renderReview(); renderIdle(); renderVpn(); renderLibStatus(); renderYtdlp(); renderUpdate();
   if (view === "lib" && wasBusy && !st.busy) loadLibrary(true);
   if (view === "work") {
     renderJobs();
@@ -995,6 +1066,7 @@ async function refresh() {
   if (view === "proc" && procSub === "miss" && (wasBusy || st.busy) && Date.now() - (window._missT || 0) > 1500
       && !document.activeElement?.closest?.("#view-miss .field")) { window._missT = Date.now(); loadMissing(true); }
   renderDest(); renderMissBadge(); updateCompact();
+  novedades(st);
   wasBusy = st.busy;
   if ($("drawer").classList.contains("open")) renderLog();
   schedule(st.busy ? 700 : 4000);
@@ -1060,11 +1132,11 @@ function renderQueue() {
       <span style="color:var(--faint);font-size:12.5px">${q.filter(i => i.status === "en cola").length} en espera · se procesan de a una</span>
       ${queueBar()}</div>
     ${q.map(i => { const c = (i.run && i.run.counts) || {}; const n = i.run ? i.run.tracks.length : 0;
-      return `<div class="qitem ${shown && shown.id === i.id ? "on" : ""}" onclick="selQueue=${i.id};renderRun()">
+      return `<div class="qitem ${shown && shown.id === i.id ? "on" : ""}${i.kind !== "descarga" ? " go" : ""}" ${i.kind !== "descarga" ? 'title="Ver en Procesamiento" ' : ""}onclick="selQueue=${i.id};${i.kind !== "descarga" ? "setView('work')" : "renderRun()"}">
         <span class="qicon">${icon[i.status] || ""}</span><span class="qlabel">${esc(i.label)}</span>
         ${i.dest ? `<span class="tag folder">${IC.folder} ${esc(i.dest)}</span>` : ""}
         ${i.run && i.run.error ? `<span class="qerr" title="${esc(i.run.error)}">${esc(i.run.error)}</span>` : ""}
-        <span class="qmeta">${i.status === "en cola" ? "en espera" : `${(c.listo || 0) + (c.revisar || 0)}/${n} listas${c.error ? ` · <span style="color:var(--bad)">${c.error} con error</span>` : ""}`}</span>
+        <span class="qmeta">${i.status === "en cola" ? "en espera" : `${(c.listo || 0) + (c.revisar || 0)}/${n} ${n === 1 ? "lista" : "listas"}${c.error ? ` · <span style="color:var(--bad)">${c.error} con error</span>` : ""}`}</span>
         ${i.status === "en cola" ? `<button class="x" title="Quitar de la cola" onclick="event.stopPropagation();removeQueued(${i.id})">✕</button>` : ""}</div>`; }).join("")}
   </div>`;
 }
@@ -1090,7 +1162,7 @@ function currentItem() {
   return q.find(i => i.id === selQueue && i.run) || q.find(i => i.status === "procesando") || [...q].reverse().find(i => i.run) || null;
 }
 async function removeQueued(id) { await api("/api/queue/remove", {id}); refresh(); }
-async function clearDone() { await api("/api/queue/clear_done", {}); selQueue = null; refresh(); }
+async function clearDone() { await api("/api/queue/clear_done", {}); selQueue = null; window._workFin = undefined; await refresh(); if (view === "work") renderJobs(); }
 async function cancelAll() {
   if (!confirm("¿Cancelar la playlist en curso y vaciar la cola?")) return;
   await api("/api/cancel", {all: true}); refresh();
@@ -1146,7 +1218,7 @@ function renderRun(poll) {
   const html = renderQueue() + `<div class="card run">
     <div class="run-head">
       <div><div class="run-title">${!r.finished ? '<span class="spinner"></span>' : r.error ? "⚠️" : "✓"} ${esc(title)}</div>
-      <div class="run-src">${esc(r.source || "Bandeja de entrada")}${total ? ` · ${finished}/${total} canciones` : ""}</div></div>
+      <div class="run-src">${esc(r.source || "Bandeja de entrada")}${total ? ` · ${finished}/${total} ${total === 1 ? "canción" : "canciones"}` : ""}</div></div>
       <div class="chips">${chips}${!r.finished ? `<button class="btn btn-ghost btn-sm" onclick="cancelRun()" ${r.phase.startsWith("Cancel") ? "disabled" : ""}>${r.phase.startsWith("Cancel") ? "Cancelando…" : "Cancelar"}</button>` : ""}${r.tracks.some(t => t.retry) ? `<button class="btn btn-ghost btn-sm" onclick="retryTracks(null, window._runItem)">${IC.refresh} Reintentar fallidas (${r.tracks.filter(t => t.retry).length})</button>` : ""}${r.finished && !S.busy ? '<button class="btn btn-ghost btn-sm" onclick="clearQueue()" title="Vacía la lista, quita las que tienen error o pendientes y las dudas de revisión">Limpiar cola</button>' : ""}</div>
     </div>
     <div class="bar"><i style="width:${pct}%"></i></div>
@@ -1322,12 +1394,13 @@ function stepHint() {
   $("steps").title = off.length ? "Sin: " + off.join(", ") : "Proceso completo";
 }
 renderSteps();
-$("dest-ic").innerHTML = IC.folder;
+$("dest-ic").innerHTML = IC.folder; $("upbtn").innerHTML = IC.export;
 function renderVpn() {
   const v = S.vpn, el = $("vpn");
   el.className = "vpn" + (v ? (v.on ? " on" : " off") : "");
-  el.title = v ? (v.on ? "Conectado a la VPN: " : "Sin VPN: ") + (v.detail || "") : "Revisando la VPN…";
-  el.querySelector("span").textContent = v ? (v.on ? "VPN" : "Sin VPN") : "VPN…";
+  el.title = v ? (v.on ? "VPN activa" : "VPN apagada") + (v.detail ? ": " + v.detail : "") : "Revisando la VPN…";
+  el.setAttribute("aria-label", v ? (v.on ? "VPN activa" : "VPN apagada") : "Revisando la VPN");
+  el.querySelector("span").textContent = "VPN";
 }
 
 // ------------------------------------------------------------------ biblioteca
@@ -1348,7 +1421,12 @@ function setView(v) {
   if (v === "work") { window._workFin = undefined; loadWork(); }
   // (loadLibrary/loadWork pintan desde caché y solo refrescan si pasaron >60 s)
   if (v === "proc") setProcSub(procSub);
+  focusView();
 }
+function focusView() { const el = $("view-" + view); if (!el) return; el.tabIndex = -1; el.focus({preventScroll: true}); }
+const lostFocus = () => { const a = document.activeElement; return !a || a === document.body || a === document.documentElement; };
+window.addEventListener("focus", () => { if (lostFocus() && !document.querySelector(".modal.open,.drawer.open")) focusView(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && lostFocus()) focusView(); });
 function setProcSub(s) {
   procSub = s === "miss" ? "miss" : "queue";
   try { localStorage.setItem("djhub.procsub", procSub); } catch (e) {}
@@ -1418,7 +1496,7 @@ function renderMissing(poll) {
         <button class="btn btn-primary btn-sm" onclick="missDo('download', missSel.size ? [...missSel].filter(id => items.find(i => i.id === id)?.pick) : null, this)" ${!ready ? "disabled" : ""}>${IC.down} Descargar elegidas (${missSel.size ? [...missSel].filter(id => items.find(i => i.id === id)?.pick).length : ready})</button>
         <button class="btn btn-ghost btn-sm" onclick="missRemove()" ${missSel.size ? "" : "disabled"}>Quitar seleccionadas</button>
       </div>
-      <span class="mb-n">${items.length} canciones</span>
+      <span class="mb-n">${pl(items.length, "canción", "canciones")}</span>
       <div class="mb-r">
         <div class="miss-exp">
           <button class="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded="${missExpOpen}" onclick="toggleMissExp(event)" ${items.length ? "" : "disabled"}>${IC.file} Exportar lista ${IC.chev}</button>
@@ -1460,7 +1538,7 @@ function missTxtOne() {
   a.href = URL.createObjectURL(new Blob([lines.join("\r\n") + "\r\n"], {type: "text/plain;charset=utf-8"}));
   a.download = "faltantes.txt";
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast(`Descargado faltantes.txt (${lines.length} canciones)`);
+  toast(`Descargado faltantes.txt (${pl(lines.length, "canción", "canciones")})`);
 }
 function missTxt(playlist) {
   const text = (MISS.txt || {})[playlist];
@@ -1561,7 +1639,7 @@ function renderLibStatus() {
 }
 function retryLib() { return view === "work" ? loadWork(true) : loadLibrary(true); }
 const libStale = () => !LIB || !libState.at || Date.now() - libState.at > 60000;
-const libLoadingHtml = '<div class="empty-state"><div class="status-line"><span class="spinner"></span> Leyendo tu biblioteca… puede tardar unos segundos</div></div>';
+const libLoadingHtml = '<div class="lib-loading" role="status"><span>Cargando tu biblioteca</span><div class="ll-ring" aria-hidden="true"><div class="ll-eq"><i></i><i></i><i></i><i></i><i></i></div></div></div>';
 const libErrorHtml = e => `<div class="empty-state"><div class="status-line err">No se pudo actualizar: ${esc(e)}</div><div style="margin-top:12px"><button class="btn btn-ghost btn-sm" onclick="retryLib()">Reintentar</button></div></div>`;
 const libSig = () => LIB.folders.join("|") + "#" + [...new Set(LIB.tracks.map(genreFamily).filter(Boolean))].sort().join("|");
 let libShownSig = "";
@@ -1576,7 +1654,7 @@ async function loadLibrary(force) {
 }
 const FILTERS = {sin_bpm: t => !t.analyzed || !t.camelot, sin_cues: t => !t.cues,
   sin_analizar: t => !t.analyzed, sin_tonalidad: t => !t.camelot, key_dudosa: t => t.key_doubt, nombre_sucio: t => !t.name_ok, genero_distinto: t => t.analyzed && !t.genre_ok, fuera_de_vdj: t => t.in_vdj === false,
-  fuera_de_rb: t => t.in_rb === false, sin_exportar: t => !t.in_vdj && !t.in_rb};
+  fuera_de_rb: t => t.in_rb === false, sin_exportar: t => !t.in_vdj && !t.in_rb && !t.in_rb_xml};
 const LF = Object.assign({sort: "artist", dir: 1, bpmMin: "", bpmMax: "", eMin: "", eMax: "", genre: "", limit: 300},
   JSON.parse(localStorage.getItem("djhub.lib") || "{}"));
 libFolder = LF.folder || ""; libQuery = LF.query || ""; libFilter = "";
@@ -1587,7 +1665,7 @@ const NOGENRE = "Sin género";
 const SORTS = {
   artist: t => splitName(t.name)[0].toLowerCase(), title: t => splitName(t.name)[1].toLowerCase(), folder: t => t.folder.toLowerCase(),
   bpm: t => t.bpm ?? -1, energy: t => t.energy ?? -1, cues: t => t.cues || 0, genre: t => (t.genre || "~").toLowerCase(),
-  in_vdj: t => t.in_vdj ? 1 : 0, in_rb: t => t.in_rb ? 1 : 0,
+  in_vdj: t => t.in_vdj ? 1 : 0, in_rb: t => t.in_rb ? 2 : t.in_rb_xml ? 1 : 0,
   tags: t => (t.tags || []).join(" ").toLowerCase() || "~",
   key: t => t.camelot ? parseInt(t.camelot) * 2 + (t.camelot.endsWith("B") ? 1 : 0) : 99,
 };
@@ -1634,7 +1712,7 @@ function renderLibrary() {
       <div class="lib-row">
         <label class="lib-search"><span class="ls-ic">${IC.search}</span>
           <input class="field" id="libq" placeholder="Buscar artista, título, carpeta o género…  (atajo: /)" value="${esc(libQuery)}" autocomplete="off"
-            oninput="libQuery=this.value;libChanged()" onkeydown="if(event.key==='Escape'){this.value='';libQuery='';libChanged()}"></label>
+            oninput="libQuery=this.value;libChanged()" ></label>
         <select class="field lf-sel" aria-label="Carpeta" onchange="libFolder=this.value;libChanged();libChips()">${opt("", libFolder, "Todas las carpetas")}${LIB.folders.map(f => opt(f, libFolder)).join("")}</select>
         <select class="field lf-sel" aria-label="Género" onchange="LF.genre=this.value;libChanged();libChips()">${opt("", LF.genre, "Todos los géneros")}${genres.map(g => opt(g, LF.genre)).join("")}</select>
         ${tags.length ? `<select class="field lf-sel" aria-label="Tags" onchange="LF.tag=this.value;libChanged();libChips()">${opt("", LF.tag || "", "Todos los tags")}${tags.map(x => opt(x, LF.tag || "", "#" + x)).join("")}</select>` : ""}
@@ -1667,6 +1745,7 @@ function renderLibrary() {
         </div>
       </div>
     </div>
+    <div id="lib-rbnote"></div>
     <div id="lib-chart"></div>
     <div class="lib-scroll" id="lib-table"></div>
   </div>`;
@@ -1738,7 +1817,8 @@ const LIB_COLS = [
     cell: t => `${esc(t.genre)}${t.suggested && !t.genre_ok ? ` <span class="warn-i">→ ${esc(t.suggested)}</span><button class="x" data-p="${esc(t.path)}" onclick="dismissSug([this.dataset.p])" title="Descartar: la carpeta actual está bien (no volver a sugerir)">✕</button>` : ""}`},
   {k: "tags", label: "Tags", sort: "tags", td: "tg", tip: t => (t.tags || []).map(x => "#" + x).join(" "), cell: t => tagsMini(t)},
   {k: "in_vdj", label: "VDJ", sort: "in_vdj", title: "Exportada a VirtualDJ (con energía escrita)", when: () => LIB.vdj, cell: t => libIc(t.in_vdj)},
-  {k: "in_rb", label: "RB", sort: "in_rb", title: "Está en la colección de rekordbox", when: () => LIB.rb, cell: t => libIc(t.in_rb)},
+  {k: "in_rb", label: "RB", sort: "in_rb", title: "● en la colección de rekordbox · ◐ en el XML, falta importarla en rekordbox", when: () => LIB.rb, cell: t => t.in_rb ? libIc(true)
+    : t.in_rb_xml ? '<span class="warn-i" title="Está en el XML de DJ hub, pero falta importarla en rekordbox (rekordbox xml > DJ hub > Importar)">◐</span>' : libIc(false)},
 ];
 function libCols() {
   let saved = []; try { saved = JSON.parse(localStorage.getItem("djhub.cols") || "[]"); } catch (e) {}
@@ -1824,23 +1904,35 @@ async function doDelete() {
   if (r.ok === false) return toast(r.error || "No se pudo mover a la papelera", true);
   const n = r.deleted || 0;
   if (r.errors && r.errors.length) toast(r.errors[0], true);
-  if (n) toast(`${n} ${n === 1 ? "canción" : "canciones"} en la papelera`);
+  if (n) offerUndo(`${n} ${n === 1 ? "canción" : "canciones"} en la papelera`, r.moved);
   const gone = new Set(paths);
   libSel.clear(); closeEditor();
   if (playing && gone.has(playing)) stopPlay();
   if (BP && gone.has(BP.path)) closePlayer();
   if (LIB) { LIB.tracks = LIB.tracks.filter(t => !gone.has(t.path)); renderLibTable(); }
   fetchLibrary().then(() => { if (view === "lib" && LIB) renderLibrary(); });
+  if (view === "work") { workSel.clear(); loadWork(true); }
 }
+function libTrashOne(p) { window._delPaths = [p]; doDelete(); }
 function libChanged() { LF.limit = 300; libSel.clear(); saveLF(); renderLibTable(); }
 function clearLibFilters() {
   Object.assign(LF, {bpmMin: "", bpmMax: "", eMin: "", eMax: "", genre: "", tag: ""}); libFolder = ""; libQuery = ""; libFilter = ""; libSel.clear(); saveLF(); renderLibrary();
 }
 function sortBy(k) { if (LF.sort === k) LF.dir = -LF.dir; else { LF.sort = k; LF.dir = ["bpm", "energy", "cues"].includes(k) ? -1 : 1; } saveLF(); renderLibTable(); }
+function rbNoteClose(n) { try { localStorage.setItem("djhub.rbnote.dismissed", n); } catch (e) {} renderLibRbNote(); }
+function renderLibRbNote() {
+  const el = $("lib-rbnote"); if (!el) return;
+  const n = (LIB.counts || {}).rb_por_importar || 0;
+  let dis = 0; try { dis = +localStorage.getItem("djhub.rbnote.dismissed") || 0; } catch (e) {}
+  const html = n && n !== dis ? `<div class="rbnote">${IC.alert}<span><b>${n.toLocaleString("es")}</b> ${n === 1 ? "canción está" : "canciones están"} en el XML de DJ hub pero aún no en rekordbox.
+    En rekordbox: barra lateral <b>rekordbox xml › DJ hub</b>, selecciona todo, clic derecho › <b>Importar a la colección</b>. Luego dale Actualizar aquí.</span><button class="icon-btn rb-x" onclick="rbNoteClose(${n})" aria-label="Cerrar aviso" title="Cerrar (vuelve a salir si cambia la cantidad)">${IC.x}</button></div>` : "";
+  if (el._html !== html) { el._html = html; el.innerHTML = html; }
+}
 function renderLibTable() {
   if (!LIB || !$("lib-table")) return;
+  renderLibRbNote();
   const rows = libRows(), shown = rows.slice(0, LF.limit), n = libSel.size;
-  $("lib-count").textContent = `${rows.length === LIB.tracks.length ? rows.length.toLocaleString("es") : rows.length.toLocaleString("es") + " de " + LIB.tracks.length.toLocaleString("es")} canciones`;
+  $("lib-count").textContent = `${rows.length === LIB.tracks.length ? rows.length.toLocaleString("es") : rows.length.toLocaleString("es") + " de " + LIB.tracks.length.toLocaleString("es")} ${LIB.tracks.length === 1 ? "canción" : "canciones"}`;
   document.querySelectorAll("#lib-selbar .sel-only").forEach(el => { if (el.id !== "lib-dis-sel") el.hidden = !n; });
   { const h = $("lib-hint"); if (h) h.hidden = !!n; const sn = $("lib-sel-n"); if (sn) sn.textContent = `${n} seleccionada${n === 1 ? "" : "s"}`; }
   $("lib-edit-sel").disabled = !n;
@@ -1857,10 +1949,10 @@ function renderLibTable() {
   const allSel = rows.length && rows.every(t => libSel.has(t.path));
   $("lib-table").innerHTML = `<table class="lib-table"><thead><tr><th class="fx"><input type="checkbox" ${allSel ? "checked" : ""} onchange="libSelectAll(this.checked)" title="Seleccionar todas las que coinciden con los filtros"></th><th class="fx"></th>
     ${cols.map(th).join("")}<th class="fx"></th></tr></thead><tbody>
-    ${shown.map(t => { const [a, ti] = splitName(t.name), on = playing === t.path; return `<tr data-p="${esc(t.path)}" class="${libSel.has(t.path) ? "sel" : ""}" ondblclick="if(!event.target.closest('button,input'))openEditor(this.dataset.p)"><td><input type="checkbox" ${libSel.has(t.path) ? "checked" : ""} data-p="${esc(t.path)}" onchange="libToggle(this)"></td>
+    ${shown.map(t => { const [a, ti] = splitName(t.name), on = playing === t.path; return `<tr data-p="${esc(t.path)}" class="${libSel.has(t.path) ? "sel" : ""}${libHL === t.path ? " hl" : ""}" onclick="libRowClick(event,this)" ondblclick="if(!event.target.closest('button,input'))openEditor(this.dataset.p)"><td><input type="checkbox" ${libSel.has(t.path) ? "checked" : ""} data-p="${esc(t.path)}" onchange="libToggle(this)"></td>
       <td class="cv"><button class="cov-btn ${on ? "on" : ""}" data-p="${esc(t.path)}" data-at="${t.preview_at || 0}" onclick="togglePlay(this)" title="${on ? "Detener la preview" : "Escuchar 30 s desde el drop"}" aria-label="${on ? "Detener la preview" : "Escuchar 30 s desde el drop"}">${coverHtml(t)}</button></td>
       ${cols.map(c => `<td${c.td ? ` class="${c.td}"` : ""}${c.tip ? ` title="${esc(c.tip(t, a, ti))}"` : ""}>${c.cell(t, a, ti)}</td>`).join("")}
-      <td class="ed"><button class="edit" data-p="${esc(t.path)}" onclick="openEditor(this.dataset.p)" title="Editar a mano (o doble clic en la fila)" aria-label="Editar">${IC.edit}</button></td></tr>`; }).join("")}
+      <td class="ed"><button class="edit" data-p="${esc(t.path)}" onclick="openEditor(this.dataset.p)" title="Editar a mano (o doble clic en la fila)" aria-label="Editar">${IC.edit}</button><button class="edit del" data-p="${esc(t.path)}" onclick="libTrashOne(this.dataset.p)" title="Mover a la papelera (puedes deshacer)" aria-label="Mover a la papelera">${IC.trash}</button></td></tr>`; }).join("")}
     </tbody></table>${rows.length > shown.length ? `<div class="empty"><button class="btn btn-ghost btn-sm" onclick="LF.limit+=300;renderLibTable()">Mostrar más (${rows.length - shown.length} restantes)</button></div>` :
       rows.length ? "" : '<div class="empty">Nada coincide con los filtros.</div>'}`;
 }
@@ -1911,7 +2003,7 @@ function chipKey(e, id) {
 async function openBulk() {
   if (!STYLES.length) STYLES = (await api("/api/library/styles")).styles || [];
   const n = libSel.size;
-  $("editorcard").innerHTML = `<h2 style="margin:0 0 6px;font-size:18px">Editar ${n} canciones</h2>
+  $("editorcard").innerHTML = `<h2 style="margin:0 0 6px;font-size:18px">Editar ${pl(n, "canción", "canciones")}</h2>
     <p>Lo que dejes vacío no cambia.</p>
     <div class="ed-grid">
       <label class="row"><span>Mover a la carpeta</span><input class="field" id="b_folder" list="b_folders" placeholder="Sin cambio">
@@ -1933,7 +2025,8 @@ async function saveBulk() {
   if (!changes.folder && !changes.energy && !changes.artist && !changes.tags_add.length && !changes.tags_remove.length && !changes.mytags_add.length && !changes.mytags_remove.length) return toast("No cambiaste nada", true);
   const r = await api("/api/library/bulk", {paths: [...libSel], changes});
   if (!r.ok) return toast(r.error, true);
-  toast(`Editadas ${r.edited}` + (r.errors.length ? ` · ${r.errors.length} con error` : ""), !!r.errors.length);
+  const m = (r.edited === 1 ? "1 editada" : `${r.edited} editadas`) + (r.errors.length ? ` · ${r.errors.length} con error` : "");
+  if (r.errors.length) toast(m, true); else offerUndo(m, r.moved);
   if (r.errors.length) console.warn(r.errors);
   libSel.clear(); closeEditor(); loadLibrary(true);
 }
@@ -2050,8 +2143,8 @@ function dupSelectExtra() {
 function dupAfterDelete(r, paths) {
   if (r.ok === false) { toast(r.error || "No se pudo mover a la papelera", true); return false; }
   const n = r.deleted || 0;
-  if (n) toast(`${n} ${n === 1 ? "canción" : "canciones"} en la papelera`);
   if (r.errors && r.errors.length) toast(r.errors[0], true);
+  if (n) offerUndo(`${n} ${n === 1 ? "canción" : "canciones"} en la papelera`, r.moved);
   if (playing && paths.includes(playing)) stopPlay();
   return true;
 }
@@ -2138,7 +2231,7 @@ function renderJobs() {
       ${tr.length ? `<span class="job-n">${d}/${tr.length}</span><span class="bar job-bar"><i style="width:${pct}%"></i></span>` : ""}
       ${x.status === "procesando" ? '<button class="btn btn-danger btn-sm" onclick="cancelRun()">Cancelar</button>' : ""}</div>`;
   };
-  setHtml(el, `<div class="card jobs">${[...active, ...done].map(row).join("")}</div>`);
+  setHtml(el, `<div class="card jobs">${[...active, ...done].map(row).join("")}${done.length ? '<div class="job-clear"><button class="btn btn-ghost btn-sm" onclick="clearDone()" title="Quita de la lista lo que ya terminó">Limpiar</button></div>' : ""}</div>`);
 }
 function workMeta(t) {
   const gd = workFilter === "genero_distinto";
@@ -2199,13 +2292,13 @@ function renderWorkBar(rows) {
   const chip = ([k, l]) => `<button class="stepchip ${workSteps.has(k) ? "on" : ""}" onclick="toggleWorkStep('${k}')" aria-pressed="${workSteps.has(k)}">${IC.check}${esc(l)}</button>`;
   bar.innerHTML = `<div class="ab-steps"><span class="ab-lbl">Pasos</span>${LIB_STEPS.map(chip).join("")}${workSteps.has("exportar") ? targetSelect() : ""}</div>
     <div class="ab-go">${n ? `<button class="btn btn-ghost btn-sm" onclick="workSel.clear();renderWorkTable()">Quitar selección</button>` : ""}
-      <button class="btn btn-primary" id="work-go" onclick="workProcess(this)" ${target && workSteps.size ? "" : "disabled"}>${IC.play} ${n ? `Procesar ${n} seleccionada${n === 1 ? "" : "s"}` : `Procesar las ${total}`}</button></div>`;
+      <button class="btn btn-primary" id="work-go" onclick="workProcess(this)" ${target && workSteps.size ? "" : "disabled"}>${IC.play} ${n ? `Procesar ${n} seleccionada${n === 1 ? "" : "s"}` : "Procesar todas"}</button></div>`;
 }
 function toggleWorkStep(k) { workSteps.has(k) ? workSteps.delete(k) : workSteps.add(k); renderWorkBar(workRows()); }
 function workToggle(el) { el.checked ? workSel.add(el.dataset.p) : workSel.delete(el.dataset.p); renderWorkTable(); }
 function workSelectAll(on) { workSel = on ? new Set(workRows().map(t => t.path)) : new Set(); renderWorkTable(); }
 const REPROC = [["nombre", "nombre y tags limpios", t => t.name_ok], ["analisis", "BPM, energía y key", t => t.analyzed && t.camelot],
-  ["cues", "hot cues", t => t.cues > 0], ["genero", "carpeta de género", t => t.genre_ok], ["exportar", "exportada a tu programa DJ", t => t.in_vdj || t.in_rb]];
+  ["cues", "hot cues", t => t.cues > 0], ["genero", "carpeta de género", t => t.genre_ok], ["exportar", "exportada a tu programa DJ", t => t.in_vdj || t.in_rb || t.in_rb_xml]];
 function askReprocess(total, lines, missing, steps) {
   return new Promise(res => {
     window._reproc = res;
@@ -2249,7 +2342,7 @@ async function workMoveTo(paths, name, sel, ask) {
   if (ask && !confirm(`¿Mover ${paths.length} ${paths.length === 1 ? "canción" : "canciones"} a la carpeta "${name}"?`)) { if (sel) sel.value = ""; return; }
   const r = await api("/api/library/bulk", {paths, changes: {folder: name}});
   if (!r || !r.ok) { if (sel) sel.value = ""; return toast((r && r.error) || "No se pudo mover", true); }
-  toast(`${paths.length === 1 ? "Movida" : paths.length + " movidas"} a ${name}`); workSel.clear(); loadWork(true);
+  offerUndo(`${paths.length === 1 ? "Movida" : paths.length + " movidas"} a ${name}`, r.moved); workSel.clear(); loadWork(true);
 }
 function workBulkMove(sel) {
   const paths = workSel.size ? [...workSel] : workRows().map(t => t.path);
@@ -2682,6 +2775,277 @@ function renderYtdlp() {
   if (st === "done") { const d = y.done; setTimeout(() => { ytDoneAck = d; ytSig = ""; renderYtdlp(); }, 4000); }
 }
 
+
+// ------------------------------------------------------------------ atajos de teclado
+const SHORTCUTS = [["Espacio", "Reproducir / pausar"], ["/", "Buscar en la vista actual"], ["↑ ↓", "Mover la fila marcada (Biblioteca)"], ["Enter", "Abrir el reproductor de la fila marcada"],
+  ["X", "Seleccionar / quitar la fila marcada"], ["Supr", "Mover a la papelera lo seleccionado"], ["Ctrl + Z", "Deshacer el último borrado o movimiento"],
+  ["Ctrl + ,", "Abrir ajustes"], ["Esc", "Cerrar paneles y ventanas"], ["?", "Ver estos atajos"]];
+function showShortcuts() {
+  $("confirmcard").style.width = "";
+  $("confirmcard").innerHTML = `<h2>Atajos de teclado</h2><dl class="kbd-list">${SHORTCUTS.map(([k, d]) => `<dt>${k.split(" + ").map(x => `<kbd>${x}</kbd>`).join(" + ")}</dt><dd>${d}</dd>`).join("")}</dl>
+    <div class="modal-foot"><span></span><button class="btn btn-primary btn-sm" onclick="closeConfirm()">Cerrar</button></div>`;
+  $("confirm").classList.add("open"); $("scrim").classList.add("open");
+}
+let libAnchor = null;
+function libRowEl(p) { return [...document.querySelectorAll("#lib-table tbody tr[data-p]")].find(r => r.dataset.p === p); }
+function libMoveHL(d, extend) {
+  const trs = [...document.querySelectorAll("#lib-table tbody tr[data-p]")]; if (!trs.length) return;
+  const ps = trs.map(r => r.dataset.p);
+  let i = ps.indexOf(libHL);
+  const from = i;
+  i = i < 0 ? (d > 0 ? 0 : trs.length - 1) : Math.max(0, Math.min(trs.length - 1, i + d));
+  if (libAnchor == null || ps.indexOf(libAnchor) < 0) libAnchor = from >= 0 ? ps[from] : ps[i];
+  libHL = ps[i];
+  if (extend) {
+    const a = ps.indexOf(libAnchor), [lo, hi] = a < i ? [a, i] : [i, a];
+    libSel = new Set(ps.slice(lo, hi + 1)); renderLibTable();
+  } else { libAnchor = libHL; trs.forEach(r => r.classList.remove("hl")); trs[i].classList.add("hl"); }
+  libRowEl(libHL)?.scrollIntoView({block: "nearest"});
+}
+function libRowClick(e, tr) {
+  if (e.target.closest("button,input,a,select")) return;
+  const p = tr.dataset.p, ps = [...document.querySelectorAll("#lib-table tbody tr[data-p]")].map(r => r.dataset.p);
+  if (e.shiftKey && libAnchor != null && ps.includes(libAnchor)) {
+    const a = ps.indexOf(libAnchor), b = ps.indexOf(p), [lo, hi] = a < b ? [a, b] : [b, a];
+    if (!e.ctrlKey && !e.metaKey) libSel = new Set(); ps.slice(lo, hi + 1).forEach(x => libSel.add(x));
+    libHL = p; renderLibTable();
+  } else if (e.ctrlKey || e.metaKey || e.shiftKey) {
+    libSel.has(p) ? libSel.delete(p) : libSel.add(p); libHL = libAnchor = p; renderLibTable();
+  } else {
+    libHL = libAnchor = p; document.querySelectorAll("#lib-table tr.hl").forEach(r => r.classList.remove("hl")); tr.classList.add("hl");
+  }
+}
+// búsqueda: Esc y Enter sueltan el foco (el texto y el filtro se quedan)
+const SEARCH_IDS = ["libq", "workq"];
+function playHL() {            // Espacio: reproduce la fila marcada si no es la que suena; si ya suena, pausa
+  const tgt = view === "lib" ? (libHL || [...libSel][0]) : null;
+  if (tgt && tgt !== playing) {
+    const b = [...document.querySelectorAll("#lib-table .cov-btn")].find(x => x.dataset.p === tgt), t = LIB && LIB.tracks.find(x => x.path === tgt);
+    return togglePlay(b || {dataset: {p: tgt, at: (t && t.preview_at) || 0}});
+  }
+  if (playing) stopPlay();
+}
+document.addEventListener("keydown", e => {
+  const a = document.activeElement, typing = !!a && (["INPUT", "TEXTAREA", "SELECT"].includes(a.tagName) || a.isContentEditable);
+  if (typing && SEARCH_IDS.includes(a.id) && (e.key === "Escape" || e.key === "Enter")) { e.preventDefault(); a.blur(); focusView(); return; }
+  if ($("confirmcard").querySelector(".kbd-list") && $("confirm").classList.contains("open") && (e.key === "Enter" || e.key === "Escape")) { e.preventDefault(); closeConfirm(); return; }
+  if (e.key === "Escape") { if ($("confirm").classList.contains("open") && !window._reproc) closeConfirm(); return; }
+  if (typing || e.altKey) return;
+  const modal = ["confirm", "editor", "wizard"].some(i => $(i)?.classList.contains("open")) || $("drawer").classList.contains("open");
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === "z") { if (UNDO) { e.preventDefault(); doUndo(); } return; }
+  if ((e.ctrlKey || e.metaKey) && k === "a" && !modal && !BP && (view === "lib" || view === "work")) { e.preventDefault(); view === "lib" ? libSelectAll(true) : workSelectAll(true); return; }
+  if (e.ctrlKey || e.metaKey) return;
+  if (e.key === "?") { e.preventDefault(); if ($("confirm").classList.contains("open")) closeConfirm(); else if (!modal) showShortcuts(); return; }
+  if (modal || BP) return;                       // el reproductor grande tiene sus propias teclas
+  const onBtn = !!a && ["BUTTON", "A"].includes(a.tagName) && !a.matches(".tab,.subtab");   // pestañas: Espacio = reproducir
+  if (e.key === " " && !onBtn) { e.preventDefault(); playHL(); }
+  else if (e.key === "Delete" && view === "lib" && libSel.size) { e.preventDefault(); askDelete([...libSel]); }
+  else if (view === "lib" && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); libMoveHL(e.key === "ArrowDown" ? 1 : -1, e.shiftKey); }
+  else if (view === "lib" && libHL && !onBtn && e.key === "Enter") { e.preventDefault(); openPlayer(libHL); }
+  else if (view === "lib" && libHL && k === "x") { libSel.has(libHL) ? libSel.delete(libHL) : libSel.add(libHL); renderLibTable(); }
+});
+document.addEventListener("keyup", e => { if (e.key === " " && document.activeElement?.matches?.(".tab,.subtab")) e.preventDefault(); });
+
+// ------------------------------------------------------------------ menú contextual (clic derecho)
+function ctxClose() { document.getElementById("ctxm")?.remove(); }
+function ctxShow(x, y, items, title) {
+  ctxClose();
+  const m = document.createElement("div"); m.id = "ctxm"; m.className = "ctxm"; m.setAttribute("role", "menu");
+  m.innerHTML = (title ? `<div class="ctx-h">${esc(title)}</div>` : "") + items.map((it, i) => it === "-" ? "<hr>" :
+    `<button role="menuitem" data-i="${i}" class="${it.bad ? "bad" : ""}" ${it.off ? "disabled" : ""}>${it.ic || ""}<span>${esc(it.label)}</span>${it.sub ? '<span style="margin-left:auto">›</span>' : ""}</button>`).join("");
+  document.body.appendChild(m);
+  m.onclick = e => { const b = e.target.closest("button[data-i]"); if (!b) return; const it = items[+b.dataset.i];
+    if (it.sub) { const r = m.getBoundingClientRect(); ctxShow(r.left, r.top, [{label: "‹ Volver", fn: () => ctxShow(r.left, r.top, items, title)}, "-", ...it.sub], it.label); return; }
+    ctxClose(); it.fn && it.fn(); };
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(6, Math.min(x, innerWidth - r.width - 6)) + "px"; m.style.top = Math.max(6, Math.min(y, innerHeight - r.height - 6)) + "px";
+  m.querySelector("button:not(:disabled)")?.focus();
+}
+document.addEventListener("keydown", e => {
+  const m = document.getElementById("ctxm"); if (!m) return;
+  e.stopPropagation();
+  const bs = [...m.querySelectorAll("button:not(:disabled)")], i = bs.indexOf(document.activeElement);
+  if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); ctxClose(); focusView(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length]?.focus(); }
+  else if (e.key === "Home" || e.key === "End") { e.preventDefault(); bs[e.key === "Home" ? 0 : bs.length - 1]?.focus(); }
+  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); document.activeElement?.click?.(); }
+}, true);
+document.addEventListener("mousedown", e => { if (!e.target.closest("#ctxm")) ctxClose(); }, true);
+window.addEventListener("scroll", e => { if (!e.target.closest?.("#ctxm")) ctxClose(); }, true);
+window.addEventListener("blur", ctxClose); window.addEventListener("resize", ctxClose);
+document.addEventListener("contextmenu", e => {
+  if (e.target.closest("input,textarea,[contenteditable=true]")) return;                      // los campos de texto conservan el menú nativo (pegar)
+  e.preventDefault();
+  const row = e.target.closest("#lib-table tr[data-p], .wrow[data-p]"); if (!row) return;
+  const p = row.dataset.p, lib = !!row.closest("#lib-table"), sel = lib ? libSel : workSel;
+  const paths = sel.has(p) ? [...sel] : [p], n = paths.length, one = n === 1;
+  if (lib) { libHL = libAnchor = p; document.querySelectorAll("#lib-table tr.hl").forEach(r => r.classList.remove("hl")); row.classList.add("hl"); }
+  const folders = (LIB ? LIB.folders : []);
+  ctxShow(e.clientX, e.clientY, [
+    {label: "Reproducir", ic: IC.play, off: !one, fn: () => openPlayer(p)},
+    {label: n > 1 ? `Editar ${n} seleccionadas` : "Editar", ic: IC.edit, fn: () => { if (one) openEditor(p); else { libSel = new Set(paths); openBulk(); } }},
+    {label: "Mover a…", ic: IC.folder, sub: [...folders.map(f => ({label: f, fn: () => ctxMove(paths, f)})), {label: "＋ Nueva carpeta…", fn: () => ctxMove(paths, "__nueva")}]},
+    {label: "Abrir carpeta", ic: IC.folder, off: !one, fn: async () => { const r = await api("/api/open", {reveal: p}); if (r && r.ok === false) toast(r.error || "No se pudo abrir", true); }},
+    {label: "Reprocesar", ic: IC.refresh, fn: () => ctxReprocess(paths)},
+    "-",
+    {label: n > 1 ? `Mover ${n} a la papelera` : "Mover a la papelera", ic: IC.trash, bad: true, fn: () => { window._delPaths = paths; doDelete(); }},
+  ], n > 1 ? `${n} canciones` : "");
+});
+async function ctxMove(paths, name) {
+  if (name === "__nueva") { name = (prompt("Nombre de la nueva carpeta") || "").trim(); if (!name) return; }
+  const r = await api("/api/library/bulk", {paths, changes: {folder: name}});
+  if (!r || !r.ok) return toast((r && r.error) || "No se pudo mover", true);
+  offerUndo(`${paths.length === 1 ? "Movida" : paths.length + " movidas"} a ${name}`, r.moved);
+  libSel.clear(); workSel.clear(); if (view === "work") loadWork(true); loadLibrary(true);
+}
+async function ctxReprocess(paths) {
+  const r = await api("/api/library/process", {paths, steps: ["nombre", "analisis", "cues"]});
+  if (!r.ok) return toast(r.error, true);
+  toast(r.position ? `En cola (posición ${r.position})` : `Reprocesando ${paths.length}…`); refresh();
+}
+
+// ------------------------------------------------------------------ aviso de Windows al terminar un trabajo
+// El aviso lo muestra el servidor. La ventana manda un latido cada 2 s mientras está visible y con foco (sin temporizadores frenados);
+// al perder el foco o ocultarse avisa al instante. El servidor la da por "al frente" solo si el último latido tiene menos de 5 s.
+const hasFocus = () => document.visibilityState === "visible" && document.hasFocus();
+function sendFocus() {
+  fetch("/api/focus", {method: "POST", headers: {"X-Token": TOKEN, "Content-Type": "application/json"}, body: JSON.stringify({focused: hasFocus()}), keepalive: true}).catch(() => {});
+}
+for (const ev of ["focus", "blur"]) window.addEventListener(ev, sendFocus);
+document.addEventListener("visibilitychange", sendFocus);
+setInterval(() => { if (hasFocus()) sendFocus(); }, 2000); sendFocus();
+
+// ------------------------------------------------------------------ arrastrar y soltar (links o audios)
+const IMPORT_RE = /\.(mp3|wav|flac|aiff?|m4a|ogg)$/i, IMPORT_MAX = 500 * 1024 * 1024;
+let dragN = 0;
+const dragOk = e => { const t = [...(e.dataTransfer?.types || [])]; return t.includes("Files") || t.includes("text/uri-list") || t.includes("text/plain"); };
+function dropOv(on) { let el = $("dropov"); if (!el) { el = document.createElement("div"); el.id = "dropov"; el.className = "dropov"; el.innerHTML = "<span>Suelta para importar</span>"; document.body.appendChild(el); } el.classList.toggle("show", on); }
+document.addEventListener("dragenter", e => { if (!dragOk(e) || (S && S.first_run)) return; e.preventDefault(); dragN++; dropOv(true); });
+document.addEventListener("dragover", e => { if (dragOk(e)) e.preventDefault(); });
+document.addEventListener("dragleave", e => { if (dragN && --dragN <= 0) { dragN = 0; dropOv(false); } });
+document.addEventListener("drop", e => {
+  if (!dragOk(e)) return;
+  e.preventDefault(); dragN = 0; dropOv(false);
+  if (S && S.first_run) return;
+  const dt = e.dataTransfer;
+  if (dt.files && dt.files.length) return importFiles([...dt.files]);
+  const urls = (dt.getData("text/uri-list") || dt.getData("text/plain") || "").split(/\s+/).filter(x => /^https?:\/\//i.test(x));
+  if (!urls.length) return toast("No encontré links ni audios en lo que soltaste", true);
+  setView("proc"); $("src").value = urls.join(" "); submitRun(false);
+});
+function upProg(txt, pct) {
+  let el = $("upprog");
+  if (txt == null) { el && el.remove(); return; }
+  if (!el) { el = document.createElement("div"); el.id = "upprog"; el.className = "upprog"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.innerHTML = `<div>${esc(txt)}</div><div class="up-bar"><i style="width:${pct}%"></i></div>`;
+}
+const upOne = f => new Promise(res => {
+  const x = new XMLHttpRequest();
+  x.open("POST", "/api/import_file?name=" + encodeURIComponent(f.name)); x.setRequestHeader("X-Token", TOKEN); x.setRequestHeader("Content-Type", "application/octet-stream");
+  x.upload.onprogress = ev => ev.lengthComputable && upProg(`Subiendo ${f.name}`, Math.round(ev.loaded * 100 / ev.total));
+  x.onload = () => { try { res(JSON.parse(x.responseText)); } catch (e) { res({ok: false, error: "Respuesta inválida"}); } };
+  x.onerror = () => res({ok: false, error: "No hay conexión con DJ hub"});
+  x.send(f);
+});
+let uploading = false;
+async function importFiles(files) {
+  if (!files.length) return;
+  if (uploading) return toast("Ya se está subiendo otro grupo de archivos", true);
+  const good = files.filter(f => IMPORT_RE.test(f.name) && f.size <= IMPORT_MAX), skip = files.filter(f => !good.includes(f));
+  if (skip.length) toast(`${skip.length === 1 ? skip[0].name + " no se importó" : skip.length + " archivos no se importaron"}: solo mp3, wav, flac, aiff, m4a u ogg (máx. 500 MB)`, true);
+  if (!good.length) return;
+  uploading = true; let ok = 0, err = "";
+  try {
+    for (const [i, f] of good.entries()) {
+      upProg(`Subiendo ${i + 1}/${good.length}: ${f.name}`, 0);
+      const r = await upOne(f); if (r.ok) ok++; else err = r.error || "Error al subir";
+    }
+  } finally { uploading = false; upProg(null); }
+  if (err) toast(err, true);
+  if (ok) { await refresh(); toast(`${ok} ${ok === 1 ? "canción importada" : "canciones importadas"}`, false, {label: "Procesar", ms: 12000, fn: () => processNuevas()}); }
+}
+
+// ------------------------------------------------------------------ novedades tras actualizar
+let novDone = false;
+async function novedades(st) {
+  const cur = st.update && st.update.current;
+  if (novDone || !cur || st.first_run) return;
+  let last = null; try { last = localStorage.getItem("djhub.lastVersion"); } catch (e) {}
+  if (last === cur) { novDone = true; return; }
+  if (!last) { novDone = true; try { localStorage.setItem("djhub.lastVersion", cur); } catch (e) {} return; }
+  if (document.querySelector(".modal.open")) return;       // se intenta de nuevo en la próxima consulta
+  novDone = true;
+  const r = await api("/api/update/notes", {version: cur});
+  if (!r || !r.ok) return;                                  // sin red: en silencio, se reintenta al próximo arranque
+  try { localStorage.setItem("djhub.lastVersion", cur); } catch (e) {}
+  if (!r.notes) return;
+  $("confirmcard").style.width = "";
+  $("confirmcard").innerHTML = `<h2>Novedades de DJ hub ${esc(cur)}</h2><pre class="up-notes" style="max-height:50vh;font-size:13px;margin:0">${esc(r.notes)}</pre>
+    <div class="modal-foot"><span></span><button class="btn btn-primary btn-sm" onclick="closeConfirm()">Entendido</button></div>`;
+  $("confirm").classList.add("open"); $("scrim").classList.add("open");
+}
+
+// ------------------------------------------------------------------ actualización de DJ hub (dentro de la app)
+let upNotes = false, upSig = "";
+const upSkip = () => { try { return localStorage.getItem("djhub.upd.skip") || ""; } catch (e) { return ""; } };
+function upRowHtml() {
+  const u = (S && S.update) || {};
+  const sub = u.dev ? "Modo desarrollo: se actualiza con git" : u.downloading ? `Descargando… ${u.progress || 0}%` : u.ready ? "Lista para instalar" : u.available ? `Hay una versión nueva: ${esc(u.latest)}` : u.error ? esc(u.error) : u.checked ? "Al día" : "Sin comprobar";
+  return `<div class="set-kv"><div class="kv-l"><b>DJ hub</b><small>${sub}</small></div><div class="set-yt"><span class="mono">${esc(u.current || "—")}</span></div>
+    <div class="inline"><button class="btn btn-ghost btn-sm" onclick="upCheck(this)">Buscar actualizaciones</button></div></div>`;
+}
+async function upCheck(btn) {
+  const r = await withLoading(btn, "Buscando…", () => api("/api/update/check", {}));
+  if (r && r.ok === false) return toast(r.error || "No pude buscar actualizaciones", true);
+  try { localStorage.removeItem("djhub.upd.skip"); } catch (e) {}
+  upSig = ""; await refresh();
+  const u = (S && S.update) || {};
+  toast(u.error ? u.error : u.available ? `DJ hub ${u.latest} disponible` : "DJ hub está al día", !!u.error && !u.available);
+}
+async function upDownload(btn) {
+  const r = await withLoading(btn, "Iniciando…", () => api("/api/update/download", {}));
+  if (r && r.ok === false) toast(r.error || "No se pudo descargar", true);
+  upSig = ""; refresh();
+}
+function upAskInstall() {
+  $("confirmcard").style.width = "";
+  $("confirmcard").innerHTML = `<h2>Instalar la actualización</h2>
+    <p>DJ hub se cerrará, se actualizará y volverá a abrirse en ~1 minuto. Tu música y configuración no se tocan.</p>
+    <div class="modal-foot"><button class="btn btn-ghost btn-sm" onclick="closeConfirm()">Cancelar</button>
+    <button class="btn btn-primary btn-sm" onclick="upInstall(this)">Instalar y reiniciar</button></div>`;
+  $("confirm").classList.add("open"); $("scrim").classList.add("open");
+}
+async function upInstall(btn) {
+  const r = await withLoading(btn, "Iniciando…", () => api("/api/update/install", {}));
+  if (!r || r.ok === false) { closeConfirm(); return toast((r && r.error) || "No se pudo instalar", true); }
+  $("confirmcard").innerHTML = `<h2>Actualizando DJ hub…</h2><p><span class="spinner"></span> Se está cerrando y se abrirá solo cuando termine la instalación.</p>`;
+  setTimeout(() => { try { window.close(); } catch (e) {} }, 4000);
+}
+function upDismiss() { try { localStorage.setItem("djhub.upd.skip", (S.update || {}).latest || ""); } catch (e) {} upSig = ""; renderUpdate(); }
+function renderUpdate() {
+  const row = $("s_uprow");
+  if (row) { const h = upRowHtml(); if (row._h !== h) { row._h = h; row.innerHTML = h; } }
+  const u = S && S.update;
+  const show = !!(u && u.available && (u.downloading || u.ready || upSkip() !== u.latest));
+  const sig = show ? [u.latest, u.dev, u.downloading, u.progress, u.ready, u.error, upNotes].join("|") : "";
+  if (sig === upSig) return;
+  upSig = sig;
+  let el = $("upn");
+  if (!show) { if (el) { el.classList.remove("show"); setTimeout(() => { if (!upSig && el.isConnected) el.remove(); }, 350); } return; }
+  if (!el) { el = document.createElement("div"); el.id = "upn"; el.className = "ytn upn"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); document.body.appendChild(el); }
+  const x = `<button class="icon-btn yt-x" onclick="upDismiss()" aria-label="Descartar" title="Descartar">${IC.x}</button>`;
+  const notes = u.notes ? `<button class="btn btn-ghost btn-sm" onclick="upNotes=!upNotes;renderUpdate()">${upNotes ? "Ocultar novedades" : "Ver novedades"}</button>` : "";
+  const err = u.error ? `<small style="color:var(--bad)">${esc(u.error)}</small>` : "";
+  const head = `<div style="display:flex;gap:12px;align-items:flex-start"><span class="yt-ic ok">${IC.down}</span><div class="yt-b">`;
+  const body = u.dev ? `<b>Hay versión ${esc(u.latest)}</b><small>(modo desarrollo: actualiza con git)</small>${notes}<div class="yt-act">${x}</div>`
+    : u.downloading ? `<b>Descargando DJ hub ${esc(u.latest)}… ${u.progress || 0}%</b><div class="up-bar"><i style="width:${u.progress || 0}%"></i></div>`
+    : u.ready ? `<b>DJ hub ${esc(u.latest)} listo para instalar</b>${err}<div class="yt-act"><button class="btn btn-primary btn-sm" onclick="upAskInstall()">Instalar y reiniciar</button>${x}</div>`
+    : `<b>DJ hub ${esc(u.latest)} disponible</b>${err}<div class="yt-act">${notes}<button class="btn btn-primary btn-sm" onclick="upDownload(this)">Descargar</button>${x}</div>`;
+  el.innerHTML = head + body + `</div></div>` + (upNotes && u.notes ? `<pre class="up-notes">${esc(u.notes)}</pre>` : "");
+  requestAnimationFrame(() => el.classList.add("show"));
+}
+
 // ------------------------------------------------------------------ ajustes
 function openDrawer() { if (!S || S.first_run) return; renderSettings(); $("drawer").classList.add("open"); $("scrim").classList.add("open"); }
 function closeDrawer() { $("drawer").classList.remove("open"); $("scrim").classList.remove("open"); }
@@ -2773,6 +3137,10 @@ function renderSettings() {
         <button class="btn btn-ghost btn-sm" onclick="pickFile()">Elegir…</button><button class="btn btn-ghost btn-sm" onclick="importPack(this)">Importar</button></div></label>
     </div>`),
     sec("sys", "Equipo y registro", "Qué usa DJ hub de tu equipo y lo que ha hecho por dentro.", `
+    <div class="set-card" id="s_uprow">${upRowHtml()}</div>
+    <div class="set-card"><div class="switch"><div>Avisar al terminar<small>Aviso de Windows cuando acaba una descarga o proceso largo y DJ hub no está al frente</small></div>
+      <input type="checkbox" id="s_notify" ${c.notify_done !== false ? "checked" : ""}></div>
+      <div class="inline" style="margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="showShortcuts()">Atajos (?)</button></div></div>
     <div class="set-card"><h4>Tu equipo</h4>${hwLine() || '<p class="set-note">Detectando…</p>'}</div>
     <div class="set-card"><details><summary>Registro técnico</summary><div class="log" id="log" style="margin:10px 0 12px"></div></details></div>`)].join("");
   $("settings").innerHTML = `<div class="set-wrap"><nav class="set-nav" aria-label="Secciones de ajustes">${SET_TABS.map(([k, l]) =>
@@ -2840,7 +3208,7 @@ async function saveSettings() {
   const c = S.config || {};
   const excl = [...document.querySelectorAll(".s_inc")].filter(x => !x.checked).map(x => x.value);
   const cfg = {music_root: $("s_root").value.trim(), base_dir: $("s_base").value.trim(), inbox: $("s_inbox").value.trim() || "Nuevas", exclude: excl,
-    yt_other_version: $("s_other").checked ? "accept" : "review", parallel_downloads: Math.max(1, +$("s_par").value || 5),
+    notify_done: $("s_notify").checked, yt_other_version: $("s_other").checked ? "accept" : "review", parallel_downloads: Math.max(1, +$("s_par").value || 5),
     genre: {...(c.genre || {}), min_score: +$("s_conf").value, learn: $("s_learn").checked, learn_min_share: +$("s_lshare").value, fallback: $("s_fallback").value.trim() || "Sin clasificar"},
     analyzer: {...(c.analyzer || {}), excluir_carpetas: excl, genero: $("s_genre").checked, key_source: $("s_rbkey").checked ? "rekordbox" : "djhub", escribir_cues: true, sobrescribir_bpm_key: $("s_tempo").checked, virtualdj_db: $("s_vdj").value.trim()},
     export: {...(c.export || {}), target: $("s_target").value, rekordbox_xml: $("s_rbxml").value.trim()}};

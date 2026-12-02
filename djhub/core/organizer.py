@@ -75,6 +75,7 @@ DEFAULTS = {
     "yt_duration_tolerance_s": 3,
     "yt_candidates": 8,
     "parallel_downloads": 5,
+    "notify_done": True,       # aviso de Windows al terminar un trabajo largo con la ventana en segundo plano
     "yt_other_version": "review",   # "review" | "accept": aceptar version de YouTube de otra duracion (ej. video oficial)
     "yt_max_diff_s": 120,
     "strip_patterns": [],
