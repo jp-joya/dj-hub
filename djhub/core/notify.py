@@ -124,7 +124,7 @@ $lnk = $env:DJHUB_LNK
 New-Item -ItemType Directory -Force -Path (Split-Path $lnk) | Out-Null
 $sh = New-Object -ComObject WScript.Shell
 $s = $sh.CreateShortcut($lnk)
-$s.TargetPath = $env:DJHUB_TARGET; $s.Arguments = $env:DJHUB_ARGS; $s.WorkingDirectory = $env:DJHUB_CWD
+$s.TargetPath = $env:DJHUB_TARGET; $s.Arguments = [string]$env:DJHUB_ARGS; $s.WorkingDirectory = $env:DJHUB_CWD
 $s.IconLocation = $env:DJHUB_ICO; $s.Description = 'DJ hub'; $s.Save()
 [DjhubAumid]::Set($lnk, $env:DJHUB_AUMID)
 """
@@ -138,10 +138,14 @@ def ensure_shortcut(app_root: Path, ico: Path):
     try:
         from djhub import config as hubcfg
         lnk = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "DJ hub.lnk"
-        exe = Path(sys.executable)
-        w = exe.with_name("pythonw.exe")
-        target = str(w if w.is_file() else exe)
-        args = "-X utf8 -m djhub --app --auto-cerrar"
+        launcher = Path(app_root) / "DJhub.exe"   # lo instala el instalador; en el repo de desarrollo no está
+        if launcher.is_file():
+            target, args = str(launcher), ""
+        else:
+            exe = Path(sys.executable)
+            w = exe.with_name("pythonw.exe")
+            target = str(w if w.is_file() else exe)
+            args = "-X utf8 -m djhub --app --auto-cerrar"
         spec = hashlib.sha1("|".join([target, args, str(app_root), str(ico), AUMID, "1"]).encode()).hexdigest()
         marker = hubcfg.data_dir() / "shortcut.ok"
         if lnk.exists() and marker.exists() and marker.read_text("utf-8").strip() == spec:

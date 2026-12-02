@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
 import tempfile
 import threading
@@ -121,6 +120,20 @@ def download() -> dict:
     return {"ok": True}
 
 
+SE_ERR_ACCESSDENIED = 5   # ShellExecuteW devuelve esto si el usuario dice «No» en el UAC
+ERROR_CANCELLED = 1223
+
+
+def _shell_execute_runas(exe: str, params: str) -> int:
+    """Abre exe elevado (UAC). Devuelve el código de ShellExecuteW: > 32 si arrancó."""
+    import ctypes
+    from ctypes import wintypes
+    fn = ctypes.windll.shell32.ShellExecuteW
+    fn.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_int]
+    fn.restype = ctypes.c_void_p
+    return int(fn(None, "runas", exe, params, str(Path(exe).parent), 1) or 0)
+
+
 def install(shutdown=None) -> dict:
     """Lanza el instalador en silencio (aparte de este proceso) y cierra el servidor para no bloquear archivos."""
     if is_dev():
@@ -129,12 +142,16 @@ def install(shutdown=None) -> dict:
         return {"ok": False, "error": "La instalación automática solo funciona en Windows"}
     if not STATE["ready"] or not Path(_asset["path"]).is_file():
         return {"ok": False, "error": "Primero descarga la actualización"}
+    # el instalador pide administrador: con Popen fallaría (WinError 740); ShellExecute "runas" muestra el UAC
+    # y espera la respuesta. Si se cancela, la app sigue abierta y avisa.
     try:
-        subprocess.Popen([_asset["path"], "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"],
-                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
-                         close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        r = _shell_execute_runas(_asset["path"], "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS")
     except OSError as e:
         return {"ok": False, "error": f"No se pudo iniciar el instalador: {e}"}
+    if r in (SE_ERR_ACCESSDENIED, ERROR_CANCELLED):
+        return {"ok": False, "error": "Se canceló el permiso de administrador: la actualización no se instaló. Vuelve a intentarlo y acepta el aviso de Windows."}
+    if r <= 32:
+        return {"ok": False, "error": f"No se pudo iniciar el instalador (código {r})"}
 
     def stop():
         time.sleep(1.5)

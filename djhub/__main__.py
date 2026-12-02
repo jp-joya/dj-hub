@@ -60,6 +60,45 @@ def _local_tools():
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 
+def _startup_error(msg: str):
+    """Error al arrancar: con pythonw no hay consola, así que se avisa con una ventana de Windows y se deja un log."""
+    import os
+    import time
+    from pathlib import Path
+    try:
+        d = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "DJ hub"
+        d.mkdir(parents=True, exist_ok=True)
+        with open(d / "startup-error.log", "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
+    except OSError:
+        pass
+    print(msg, file=sys.stderr)
+    if sys.platform.startswith("win"):
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, msg, "DJ hub", 0x10)  # MB_ICONERROR
+        except Exception:
+            pass
+
+
+def _check_writable() -> bool:
+    """La app guarda data/ y config/ en su propia carpeta: si no se puede escribir ahí, decirlo en vez de cerrarse en silencio."""
+    from djhub import config
+    try:
+        config.data_dir()
+        p = config.config_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        probe = p.parent / ".escritura-ok"
+        probe.write_text("ok", "utf-8")
+        probe.unlink()
+        return True
+    except OSError as e:
+        _startup_error(f"DJ hub no puede escribir en su carpeta:\n{config.ROOT}\n\n{e}\n\n"
+                       "Vuelve a ejecutar el instalador (repara los permisos) o instala DJ hub en una carpeta tuya, "
+                       "por ejemplo dentro de AppData o en otro disco.")
+        return False
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     _local_tools()
@@ -94,6 +133,8 @@ def main(argv=None):
     if argv and argv[0] in ("-h", "--help", "help"):
         print(__doc__)
         return 0
+    if not _check_writable():
+        return 1
     from djhub.ui import server
     return server.main(argv[1:] if argv and argv[0] == "ui" else argv)
 

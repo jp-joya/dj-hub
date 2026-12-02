@@ -41,3 +41,5 @@ instalador/Output/
 bin/
 python/
 .cache/
+instalador/launcher/DJhub.exe
+instalador/launcher/Version.g.cs
