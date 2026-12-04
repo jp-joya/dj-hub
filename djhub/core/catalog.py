@@ -88,6 +88,7 @@ def scan() -> dict:
                    "in_rb": rbk.in_collection(p) if rb_ok else None,
                    "in_rb_xml": os.path.normcase(os.path.normpath(str(p))) in rb_xml,
                    "tags": list((v or {}).get("tags") or []),
+                   "equivalente": (v or {}).get("equivalente"),
                    "dur": round(float((v or {}).get("duracion") or 0), 1), "size": st.st_size}
             from djhub.analyzer.key import compatible
             kconf = ((v or {}).get("key") or {}).get("confianza", 1) if fresh else 1
@@ -296,6 +297,8 @@ def process(R: pipeline.Run, paths: list[str], steps: list[str], target: str | N
                 R.set(key, pipeline.ERROR, "Error", detail=str(ex)[:160])
         om.save_review(review)
         om.collection_index()
+        if "analisis" in steps:
+            pipeline.compartir_auto(R.done_paths)
         if "exportar" in steps:
             pipeline.vdj_stage(R, target=target)
         R.phase = "Terminado"
@@ -710,7 +713,7 @@ def undo(moved: dict) -> dict:
             om.collection_index()
         except Exception:
             pass
-    return {"ok": True, "restored": len(back), "skipped": skipped}
+    return {"ok": True, "restored": len(back), "skipped": skipped, "moved": back}
 
 
 def dismiss(paths: list[str]) -> int:

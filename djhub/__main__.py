@@ -1,7 +1,7 @@
 """Punto de entrada de DJ hub.
 
     python -m djhub                     abre la app en el navegador
-    python -m djhub --app --auto-cerrar abre la app en su propia ventana y se cierra al cerrarla
+    python -m djhub --app --auto-cerrar abre la app en su propia ventana (cerrarla apaga la app)
     python -m djhub run [link]          flujo completo por consola (sin link: procesa la bandeja)
     python -m djhub organize <cmd>      organizador por consola (run, process, apply, doctor...)
     python -m djhub analyze [opciones]  analizador de la biblioteca (energía, género, hot cues)

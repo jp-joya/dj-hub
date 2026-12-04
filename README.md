@@ -4,7 +4,7 @@ Herramienta local y gratuita para DJs: descarga música de SoundCloud y YouTube,
 
 **Windows · gratis · todo local · sin cuenta**
 
-![DJ hub](docs/img/descarga.jpg)
+![DJ hub](docs/img/descarga.png)
 
 ## Instalación
 
@@ -16,7 +16,7 @@ Herramienta local y gratuita para DJs: descarga música de SoundCloud y YouTube,
 
 Notas:
 
-- No pide permisos de administrador.
+- Pide permiso de administrador para instalar. La app se abre con tu usuario y guarda todo en tu cuenta.
 - El instalador descarga solo Python, las librerías, yt-dlp, ffmpeg y el modelo que le sirve a tu tarjeta de video. Tarda entre 5 y 15 minutos y ocupa de 2 a 5 GB.
 - Si Windows muestra «Windows protegió tu PC», es porque el instalador no está firmado. Haz clic en **Más información > Ejecutar de todas formas**.
 
@@ -51,7 +51,7 @@ Luego doble clic en `crear-instalador.bat`. El resultado queda en `instalador\Ou
 
 ## Uso rápido
 
-1. Abre **DJ hub**. Se abre en su propia ventana, sin consola. Al cerrarla, se apaga solo si no está procesando nada.
+1. Abre **DJ hub**. Se abre en su propia ventana, sin consola. Al cerrarla, la app se apaga; si hay canciones procesándose, te pregunta antes y lo que quedó a medias sigue la próxima vez.
 2. La primera vez, elige la carpeta de tu música.
 3. Pega uno o varios links de playlists o canciones de SoundCloud o YouTube.
 4. Elige qué hacer con los interruptores bajo la barra de búsqueda.
@@ -60,12 +60,13 @@ Luego doble clic en `crear-instalador.bat`. El resultado queda en `instalador\Ou
 
 Lo básico:
 
-- **Interruptores:** BPM y tonalidad, hot cues, catalogar por género y exportar a VirtualDJ o rekordbox. Se recuerdan para la próxima vez.
+- **Interruptores:** análisis (BPM, energía, key y subgénero), hot cues, catalogar por género y exportar a VirtualDJ o rekordbox. Se recuerdan para la próxima vez.
   - Con **catalogar por género** activado, la carpeta es automática según el género.
   - Con la opción apagada, las canciones van a `Sin clasificar` o a la carpeta que elijas.
-- **Pestaña Procesamiento:** a la izquierda eliges la tarea (limpiar nombres, analizar, hot cues, revisar carpeta de género, repetidas, exportar) y abajo das Procesar.
-- **Pestaña Biblioteca:** filtros, tags, carátula y un reproductor grande con la onda de la canción. **Editar** convierte el reproductor en un editor: arrastras los hot cues sobre la onda y cambias BPM, tonalidad, energía, género y carpeta.
-- **Pestaña Faltantes:** lo que no se pudo bajar de SoundCloud (DRM o bloqueado en tu país) queda ahí. Pega el link de YouTube de cada una y descárgalas.
+- **Barra lateral:** a la izquierda están Descarga, Procesamiento, Biblioteca y Sharing. El botón de arriba la abre o la cierra (`Ctrl` + `B`) y recuerda cómo la dejaste.
+- **Procesamiento:** a la izquierda eliges la tarea (limpiar nombres, analizar, hot cues, revisar carpeta de género, repetidas, exportar) y abajo das Procesar.
+- **Biblioteca:** filtros, tags, carátula y un reproductor grande con la onda de la canción. **Editar** convierte el reproductor en un editor: arrastras los hot cues sobre la onda y cambias BPM, tonalidad, energía, género y carpeta.
+- **Equivalentes y Faltantes:** lo que no baja de SoundCloud (DRM o error) se busca solo en YouTube; lo bloqueado en tu país espera a que prendas la VPN y reintentes. Si está seguro, lo baja; si duda, te lo deja en Equivalentes para confirmar; y si no aparece, queda en Faltantes, donde puedes pegar el link de YouTube a mano.
 - **Ajustes:** `Ctrl` + `,`.
 - **Avisos:** si yt-dlp está desactualizado, aparece un aviso pequeño con un botón para actualizarlo en segundo plano.
 
@@ -78,8 +79,8 @@ Más detalle en [docs/USO.md](docs/USO.md).
 ![Editor dentro del reproductor](docs/img/editor.jpg)
 
 - Descarga playlists y canciones de SoundCloud y YouTube, con cola, progreso, velocidad y reintentos.
-- Busca en YouTube las canciones que SoundCloud no deja bajar (DRM o bloqueo regional).
-- Analiza BPM, grid, energía (1 a 10) y tonalidad (Camelot).
+- Busca en YouTube las canciones que SoundCloud no deja bajar (DRM) y te deja confirmar las que no son exactas en la pestaña Equivalentes. Lo bloqueado en tu país espera a que prendas la VPN y reintentes.
+- Analiza BPM, grid, energía (1 a 10), tonalidad (Camelot) y subgénero.
 - Pone 8 hot cues con nombre: Intro, Entrada, Break 1, Drop 1, Break 2, Drop 2, Drop 3 y Outro.
 - Clasifica por género con un modelo de IA que corre en tu equipo.
 - Aprende cómo organizas tú: compara cada canción con las que ya tienes y con dónde guardas al mismo artista.
@@ -88,6 +89,7 @@ Más detalle en [docs/USO.md](docs/USO.md).
 - Edición por lote: cambia carpeta, energía, artista o etiquetas de varias canciones a la vez.
 - Lo editado a mano no lo pisa un reanálisis.
 - Exporta a VirtualDJ y rekordbox, y crea paquetes para compartir.
+- Biblioteca compartida (sección Sharing): sube tu música ya analizada a tu espacio gratis de Cloudflare y compártela con amigos mediante un código. Bajan lo que les falta con un clic, con roles de Listener, Producer y Manager, y pueden ordenar sus carpetas como las de otra persona.
 - Aviso de VPN, para descargar con tranquilidad si tu país bloquea canciones.
 - Se adapta a tu equipo: detecta CPU, RAM y GPU (NVIDIA, Intel Arc, AMD, Apple Silicon o solo CPU).
 
@@ -106,6 +108,14 @@ Elige el programa en el asistente o en **Ajustes > Programa DJ**. Al terminar ca
 1. DJ hub deja un XML en `<carpeta de trabajo>\_config\rekordbox.xml`. Puedes cambiar la ruta en ajustes o crearlo cuando quieras con **Exportar XML ahora**.
 2. En rekordbox: **Preferencias > Avanzado > Base de datos > rekordbox xml** y elige ese archivo (solo la primera vez).
 3. En la barra lateral abre **rekordbox xml > DJ hub**, clic derecho en la lista y **Importar**. Llegan BPM, grid, hot cues A a H con nombre, género y energía (en Comentarios y Agrupación: `E01` a `E10`).
+
+## Compartir con amigos (Sharing)
+
+1. Abre **Sharing** en la barra lateral y pulsa **Crear biblioteca compartida**. El asistente te lleva a Cloudflare (necesitas una cuenta con R2 activado; el plan gratis alcanza para 10 GB), verifica el token que pegas y crea tu espacio.
+2. Elige qué subir (toda tu biblioteca o solo lo nuevo, sin las carpetas que no quieras) y pulsa **Empezar**. La subida sigue en segundo plano.
+3. **Invitar** crea un código para mandar por chat privado. Tu amigo abre Sharing, pulsa **Unirme con un código**, lo pega y ve lo que puede bajar. Lo bajado llega a «Sin clasificar»; con **Sincronizar con…** puede ordenar su biblioteca como la tuya.
+
+Más detalle en [docs/USO.md](docs/USO.md#sharing).
 
 ## Compartir paquetes
 
@@ -126,8 +136,8 @@ Si la otra persona también usa DJ hub, puede importar el paquete en **Ajustes >
 - **Datos:** el estado vive en `_config` dentro de tu carpeta de trabajo. Nada se borra: las repetidas y los previews van a `_papelera`.
 - **Seguridad:** el servidor revisa el `Host` y exige un token aleatorio por sesión. `database.xml` se valida antes de reemplazarlo y siempre queda un backup.
 - **Documentación:** arquitectura, flujo, géneros, análisis y configuración en [docs/TECHNICAL.md](docs/TECHNICAL.md).
-- **Roadmap:** ideas futuras (equivalentes de YouTube automáticos, playlists con curva de energía) en [docs/ROADMAP.md](docs/ROADMAP.md).
-- **Pruebas:** `python -m pytest`
+- **Roadmap:** funciones futuras (seguimiento de novedades, playlists con curva de energía, más servicios para Sharing) en [docs/ROADMAP.md](docs/ROADMAP.md). Arreglos y mejoras pendientes en [docs/MEJORAS.md](docs/MEJORAS.md).
+- **Pruebas:** `python -m unittest discover -s tests`
 
 ## Licencia y créditos
 

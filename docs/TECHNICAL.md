@@ -10,6 +10,7 @@ dj-hub/
 │  ├─ hardware.py        detección de CPU/RAM/GPU y plan de instalación
 │  ├─ exporters.py       rekordbox XML, paquete para compartir, importar
 │  ├─ share/             instaladores que viajan dentro del paquete (sin DJ hub)
+│  ├─ sharing/           biblioteca compartida en Cloudflare R2 (motor, invitaciones, ediciones)
 │  ├─ core/
 │  │  ├─ pipeline.py     flujo único y estado por canción
 │  │  ├─ organizer.py    descarga (yt-dlp), nombres, tags, duplicados, mover, revisión
@@ -24,7 +25,7 @@ dj-hub/
 │  │  ├─ audio.py        decodificación con ffmpeg
 │  │  └─ vdj.py          lectura/escritura de database.xml de VirtualDJ
 │  └─ ui/
-│     ├─ server.py       servidor HTTP local (solo stdlib)
+│     ├─ server.py       servidor HTTP local (solo stdlib) y ventana de la app (pywebview)
 │     └─ static/index.html
 ├─ config/config.example.json
 ├─ tests/                pruebas (unittest) y grabador de casos de YouTube
@@ -33,20 +34,34 @@ dj-hub/
 └─ data/                 (no va en git) caché de análisis, calibración, modelo ONNX
 ```
 
-Sin frameworks: la UI es un HTML con JavaScript plano servido por `http.server`. Las dependencias pesadas (numpy, librosa, torch, transformers) solo se usan en el analizador.
+Sin frameworks: la UI es un HTML con JavaScript plano servido por `http.server`, y se muestra en una ventana de `pywebview` (WebView2). Las dependencias pesadas (numpy, librosa, torch, transformers) solo se usan en el analizador.
+
+## Ventana (`ui/server.py`)
+
+`--app` abre una ventana de pywebview (WebView2) **sin marco**: `run_window` corre en el hilo principal y el servidor HTTP en un hilo aparte. Cerrar la ventana apaga la app (`os._exit`).
+- **Barra de título:** es el `<header>` de `index.html` (spec en `docs/diseno/titlebar.md`). Arrastra con el arrastre nativo de Windows: al mover más de 4 px con el botón apretado sobre el logo o el hueco, la página llama `arrastrar()` (`ReleaseCapture` + `WM_NCLBUTTONDOWN`/`HTCAPTION` en el hilo de la interfaz), así que maximizada se restaura y hay Aero Snap, y el doble clic sigue maximizando. La API de la ventana vive en `VentanaApi` (`window.pywebview.api.*`: minimizar, maximizar/restaurar, cerrar, redimensionar por bordes). Los 8 `.rz` del HTML llaman a `resize_start/step/end`, que leen el cursor con `GetCursorPos` y mueven la ventana con `SetWindowPos`. Sin `window.pywebview` (navegador normal) los botones de ventana se ocultan.
+- **Maximizar:** una ventana sin marco taparía la barra de tareas, así que `_limitar_maximizada` fija `MaximizedBounds` al área de trabajo del monitor.
+- **Cierre con trabajo en curso:** el evento `closing` se cancela si `A.busy` y la interfaz abre el diálogo (`window.preguntarCerrar`); «Cerrar igual» llama `cerrar_igual`. Si la interfaz no responde, se cierra igual.
+- **Tamaño y posición:** `data/ventana.json` (`x`, `y`, `w`, `h`, `max`, en píxeles físicos). Al abrir, `ventana_valida` (función pura, probada en `tests/test_ventana.py`) comprueba que la barra de título cae dentro de algún monitor; si no, centra. Mínimo 1040 × 700.
+- **Esquinas y sombra:** sombra de pywebview (`shadow`) y esquinas redondeadas de Windows 11 con `DwmSetWindowAttribute`.
+- **Icono y barra de tareas:** `_fix_taskbar_icon` busca la ventana por su título («DJ hub»), le pone el AppUserModelID del acceso directo y `images.ico`. `_focus_window` usa el mismo título para traer al frente una ventana ya abierta.
+- **Datos de WebView2:** `data/webview2/` (conserva `localStorage`).
+- **Sin ventana:** si falta pywebview o WebView2, se abre el navegador (con `--auto-cerrar` la app se apaga al dejar de recibir latidos). `--solo-servidor` (desarrollo) levanta solo el servidor e imprime la URL, para abrirla en un navegador.
+- El instalador comprueba WebView2 por registro y, si falta, instala el oficial en silencio.
 
 ## Cola de descargas (`ui/server.py`)
 
-Cada link es un elemento de la cola. Un hilo de trabajo procesa las playlists de a una (`pipeline.run`); dentro de cada una, las canciones bajan en paralelo (`parallel_downloads`). yt-dlp corre con `--newline --progress-template "download:[djhub] bytes;total;estimado;velocidad;eta"`, de modo que se lee el progreso línea a línea. Se guardan las últimas 80 líneas de salida de cada canción (`Run.logs`) y el historial en `_config/historial.json`. Para cancelar una sola canción se mata su proceso (`organizer.cancel_url`). Reintentar agrega a la cola los links de las canciones fallidas, con su playlist y carpeta. Para probar sin internet: `DJHUB_YTDLP=tests/fake_ytdlp.py`, con playlists como `.../sets/techno-n6-f2.5` (6 canciones, la 2 y la 5 fallan). Necesita `tests/fixtures/sample.m4a`, que no va en git.
+Cada link es un elemento de la cola. Un hilo de trabajo procesa las playlists de a una (`pipeline.run`); dentro de cada una, las canciones bajan en paralelo (`parallel_downloads`). yt-dlp corre con `--newline --progress-template "download:[djhub] bytes;total;estimado;velocidad;eta"`, de modo que se lee el progreso línea a línea. Se guardan las últimas 80 líneas de salida de cada canción (`Run.logs`) y el historial en `_config/historial.json`. Para cancelar una sola canción se mata su proceso (`organizer.cancel_url`). Reintentar agrega a la cola los links de las canciones fallidas, con su playlist y carpeta (trabajo `reintento`). La tarjeta de playlists de Descarga sale de `playlist_state()` (`state.playlists`): solo las de kind `descarga`; los trabajos de canciones que inicia la app (`reintento`, `reintentar`, `equivalentes`, `faltantes`) se funden en la playlist de sus canciones (por nombre de `playlist`), que figura «procesando» mientras corren, o crean una entrada por playlist si no hay original. `state.queue` (`queue_state()`) sigue trayendo todos los trabajos para Procesamiento. Para probar sin internet: `DJHUB_YTDLP=tests/fake_ytdlp.py`, con playlists como `.../sets/techno-n6-f2.5` (6 canciones, la 2 y la 5 fallan). Necesita `tests/fixtures/sample.m4a`, que no va en git.
 
 ## Flujo (`core/pipeline.py`)
 
 ```
 link ──> listar (yt-dlp --flat-playlist + metadatos)
      ──> descargar de SoundCloud (N en paralelo)          estado: Descargando / Descargada
-     ──> fallidas (DRM) -> buscar en YouTube -> descargar  estado: Encontrada / Sin equivalente (revisión)
+     ──> bloqueada por país / preview -> espera la VPN     estado: Omitida (lista `esperan_vpn.json`)
+     ──> fallidas (DRM, error) -> buscar en YouTube -> descargar  estado: Encontrada / Sin equivalente (revisión)
      ──> por cada archivo en la bandeja:
-           preview de 30 s?  -> error, queda en la bandeja
+           preview de 30 s?  -> _papelera y la canción espera la VPN
            repetida?         -> _papelera
            análisis de estructura (procesos en paralelo, CPU)
            género (MAEST, GPU, uno a la vez) + energía
@@ -88,7 +103,9 @@ Busca un adaptador de VPN conectado (OpenVPN TAP/Wintun/DCO, WireGuard…). Igno
 - La duración suma (±3 s = exacta) pero no es obligatoria cuando título, versión y artista coinciden.
 - Primero busca `artista + título` y, si no hay match exacto, solo el título.
 
-**Faltantes (`core/missing.py`).** La descarga de una playlist no espera a YouTube: lo que falla se guarda en `<base_dir>/_config/faltantes.json` (con su playlist y carpeta destino). Desde la pestaña Faltantes se busca (4 búsquedas en paralelo), se elige el candidato o se pega un link, y se descarga; lo descargado pasa por el flujo normal.
+**Lo que no baja de SoundCloud.** `download_stage` deja en la sesión lo que falló (DRM, bloqueo por país, error; lo cancelado no). Lo que ya tiene un equivalente de YouTube bajado antes (`descargadas_yt.txt`) no se vuelve a buscar y la fila dice «Ya la tienes», pero solo si ese equivalente sigue en la bandeja o en la biblioteca (`stage_failed`: misma canción y artista, cualquier versión); si lo borraste, se busca de nuevo. **Bloqueo por país.** El error geo sin DRM y el preview de ~30 s (`organize_stage`; el preview va a `_papelera/`) no pasan a YouTube ni a Faltantes: la canción espera en `_config/esperan_vpn.json` (`equivalentes.esperan_vpn`, mismo formato y operaciones que la lista de YouTube, con `stage: "vpn"` en la fila) y la interfaz muestra una banda con **Reintentar** y ⋯ (Buscar en YouTube, Pasar a Faltantes). `POST /api/vpn/reintentar` → `pipeline.reintentar_soundcloud` (olvida el id en `descargadas.txt`, vuelve a bajar por URL con su playlist y organiza; si vuelve a bloquearse, sigue en espera), `/api/vpn/youtube` → `buscar_en_youtube_vpn` (entra a `youtube_stage`) y `/api/vpn/a_faltantes`; `vpn_wait_count` en `/api/state`. Después de todas las descargas, `youtube_stage` lo busca en YouTube (4 en paralelo): lo seguro se baja y sigue el flujo en la misma corrida, lo dudoso queda como revisión `yt` (Equivalentes → Por confirmar), lo que falló por algo pasajero (YouTube no respondió, búsqueda o descarga fallida) espera en `_config/reintentar_youtube.json` (`equivalentes.reintentos`) con un aviso y el botón **Reintentar** en Descarga (`POST /api/youtube/reintentar` → `pipeline.reintentar_youtube`, que busca de nuevo y organiza lo que baje; «Pasar a Faltantes» = `/api/youtube/a_faltantes`), y solo lo que no está en YouTube va a Faltantes. Antes de buscar una tanda prueba una vez si YouTube responde (`youtube.alcanzable`, 5 s por dominio): con algunas VPN no responde, y entonces toda la tanda pasa a esperar Reintentar en vez de esperar canción por canción. Si una búsqueda falla a mitad de la tanda, las que faltan pasan a esperar Reintentar sin buscar, y dentro de una canción una fuente que falló no se vuelve a consultar. YouTube Music usa un cliente por hilo con tiempo límite propio y reintenta una vez si se corta la conexión; la búsqueda con yt-dlp se corta a los 30 s (`youtube.SEARCH_TIMEOUT_S`, vía `run_tracked(timeout=…)`). Con `--dry-run` va todo a Faltantes.
+
+**Faltantes (`core/missing.py`).** Lo último del flujo, en `<base_dir>/_config/faltantes.json` (con su playlist y carpeta destino). Desde la pestaña Faltantes se busca (4 búsquedas en paralelo), se elige el candidato o se pega un link, y se descarga; lo descargado pasa por el flujo normal.
 
 **Intentos progresivos:**
 
@@ -98,7 +115,13 @@ Busca un adaptador de VPN conectado (OpenVPN TAP/Wintun/DCO, WireGuard…). Igno
 
 Si nada sirve, la revisión muestra un mensaje listo para pedírselo a Claude. Cada búsqueda queda en `_config/youtube_log.json`: consultas, resultados y el motivo de cada descarte. Un error que venía de antes: el guion largo (`Astrix – Deep Jungle Walk`) no se reconocía como separador entre artista y título; ahora se normaliza.
 
-Niveles: `exacta` (se descarga sola), `otra_version` (se descarga si en ajustes aceptas otra versión), `dudosa` y `ninguna` (van a la revisión con hasta 3 candidatos).
+**Fuentes.** Cada intento busca primero en YouTube Music (`ytmusic_search`, con `ytmusicapi`: canciones y, si no hay, videos) y, si no da un candidato que baje solo, también con yt-dlp (`ytsearch`). `yt_music: false` apaga YouTube Music. Si falla toda fuente que se intentó, `search` lanza `SearchError`: la canción queda en Faltantes con error, reintentable, y no cuenta como «no existe».
+
+**Regla de bajada.** Niveles: `exacta`, `probable`, `otra_version`, `aproximada`, `dudosa` y `ninguna`. Se baja el mejor candidato si es `exacta` o `probable`, o si su puntaje llega a `yt_umbral` (config, 8.0 por defecto). Lo que no es `exacta` se baja **con marca**; debajo del umbral no se baja y va a la revisión (`type: "yt"`) con hasta 3 candidatos. Si SoundCloud no da la duración, un candidato de más de `yt_dur_max_s` (540 s) resta puntos y nunca baja solo: así no entra una versión de 10 minutos.
+
+**Equivalentes (`core/equivalentes.py`).** La marca vive en `analisis.json`, en la entrada de la canción: `equivalente: {yt_id, sc_artist, sc_title, sc_dur, nivel, motivo, sc_id, sc_url, playlist}`. El reanálisis la conserva y `catalog.py` la expone en cada fila de la Biblioteca (insignia junto al título). La pestaña Procesamiento → Equivalentes tiene dos grupos: **Por confirmar** (revisiones `yt`, sin bajar) y **Bajadas con aviso** (archivos con marca). Acciones: `confirmar_pendiente` (baja el candidato, como trabajo de la cola), `rechazar_pendiente` (a Faltantes), `confirmar_bajada` (quita la marca) y `rechazar_bajada` (archivo a `_papelera/` y la canción a Faltantes).
+
+**Endpoints.** `GET /api/equivalentes` -> `{por_confirmar, bajadas}`. `POST /api/equivalentes/<accion>` con `confirmar` y `rechazar` (cuerpo `{key, yt_id?}`; `confirmar` encola el trabajo «Equivalentes» y responde con la posición en la cola) o `confirmar_bajada` y `rechazar_bajada` (cuerpo `{path}`). `/api/state` trae `equiv_count` (por confirmar + bajadas con aviso) para la insignia de la pestaña. Las revisiones `yt` ya no aparecen en la Cola ni las borra «Limpiar cola».
 
 El BPM no se usa en el matching porque haría falta bajar el audio de cada candidato.
 
@@ -148,7 +171,7 @@ El modelo se reconstruye cuando cambian la caché o las carpetas, así que apren
 - **Energía** (`energy.py`): BPM, volumen, percusión, brillo, distorsión y proporción con kick, en z-scores contra tu biblioteca (`data/calibracion_energia.json`). Se calibra sola al haber 20 canciones analizadas.
 - **Género** (`genre.py`): NVIDIA → PyTorch CUDA, Intel Arc → XPU, AMD/otras → ONNX Runtime + DirectML (se exporta `data/maest.onnx` la primera vez). `gpu.bat` instala el backend correcto.
 - **Caché** (`data/analisis.json`): por ruta, tamaño y fecha. El flujo guarda el análisis con la ruta final, así `python -m djhub analyze` no repite trabajo.
-- **VirtualDJ** (`vdj.py`): User 1 = subgénero, User 2 = energía, hot cues con nombre. Backup en `backups-djhub/` (últimos 10), escritura CRLF, no toca BPM, key, grid ni cues manuales. Las canciones nuevas aparecen en `database.xml` cuando VirtualDJ las ve por primera vez: si faltan, abre VirtualDJ, deja que las cargue, ciérralo y vuelve a procesar.
+- **VirtualDJ** (`vdj.py`): User 1 = subgénero, User 2 = energía, hot cues con nombre. Backup en `backups-djhub/` (últimos 10), escritura CRLF, no toca BPM, key, grid ni cues manuales. Las canciones nuevas aparecen en `database.xml` cuando VirtualDJ las ve por primera vez: si faltan, abre VirtualDJ, deja que las cargue, ciérralo y vuelve a procesar. `database_for` busca el archivo en este orden: la ruta configurada si está en el disco de la música, `<disco>\VirtualDJ\database.xml`, la ruta configurada y `Documentos\VirtualDJ\database.xml` (carpeta real de Documentos vía `SHGetKnownFolderPath`). `/api/state` trae `dj: {target, ruta, estado}` (`detectado`, `no_encontrado` o `sin_configurar`) y `/api/djcheck` revisa una ruta suelta (también devuelve `invalido` si el archivo no es un `database.xml` de VirtualDJ). `/api/pickfile` acepta `title` y `filetypes`. Lo que DJ hub mueve (Biblioteca: editar, «Mover a…», deshacer; Sharing: sincronizar) cambia de ruta en `database.xml` con `vdj.registrar_movidas` (por ruta vieja, no por tamaño, porque al mover se reescriben los tags): con VirtualDJ abierto queda en `data/vdj_rutas_pendientes.json` (encadenando A→B→C como A→C) y se escribe en cuanto se cierra (`server._vdj_vigilar`, cada minuto) o en la próxima escritura del analizador.
 
 ## Hardware (`hardware.py`)
 
@@ -185,6 +208,46 @@ manifest.json                  formato djhub-pack v1 con todo el análisis (para
 
 **Importar con DJ hub** (`import_pack`). Copia el audio a la biblioteca, o lo busca por nombre si el paquete no trae audio, y agrega el análisis a la caché con la ruta, tamaño y fecha locales, así no se vuelve a analizar. Después exporta al programa elegido.
 
+## Sharing (`sharing/`)
+
+Biblioteca compartida entre varias personas sobre un bucket de Cloudflare R2 propio (el plan gratis alcanza para ~10 GB). Gratis, sin servidor nuestro y sin cuentas de DJ hub: la persona que crea la biblioteca pone el bucket; las demás entran con un código.
+
+**Módulos**
+- `storage.py`: `Storage` (`list`, `put_file`, `put_json`, `get_file`, `get_json`, `delete`, `exists`), `R2Storage` (boto3) y `LocalStorage` (una carpeta, para pruebas). `AccesoDenegado` = acceso revocado o sin permiso.
+- `cloudflare.py`: toda la API REST de Cloudflare (verificar token, cuentas, bucket, tokens por bucket) y el enlace prellenado del token.
+- `secrets.py`: llaves cifradas con DPAPI en `config/sharing.json` (fuera de Windows, base64 con aviso) y el cifrado simple de las credenciales al cambiar un rol.
+- `index.py`: hashes SHA-256 de las canciones locales (`data/sharing_index.json`).
+- `sync.py`: el motor (`instancia()` es único por proceso): comparar, subir (cola persistente en `data/sharing_estado.json`, con pausa), bajar, descartar, publicar mi organización, sincronizar con otra persona y el vigilante.
+- `invites.py`: invitar (código `djhub1:`), unirse, miembros, cambiar rol y revocar. `edits.py`: ediciones manuales compartidas y sugerencias. Lo editado a mano antes de subir viaja también como base en `analisis/<hash>.json` (la edición pisa al valor automático, no queda otro).
+
+**Nube** (claves del bucket): `biblioteca.json`, `miembros/<id>.json`, `canciones/<hash>.<ext>`, `analisis/<hash>.json`, `usuarios/<nombre>/ediciones.json`, `usuarios/<nombre>/descartadas.json` y `usuarios/<nombre>/organizacion.json`. Roles: listener (solo lee), producer (sube) y manager (además invita, cambia roles y revoca; lleva el token del creador). Cambiar un rol crea un acceso nuevo y la otra persona lo adopta sola al sincronizar.
+
+**Comparación.** Local contra nube por hash y, si no coincide (escribir tags lo cambia), por copia exacta (título, versión y duración ±`dup_tolerance_s`). Bajar nunca borra ni pisa nada local; las canciones entran a la caché con su análisis, sin reanalizar.
+
+**Organización por persona.** El audio va junto en la nube (por hash); cómo lo ordena cada quien va aparte, en `usuarios/<nombre>/organizacion.json` = `{actualizado, canciones: {hash: {carpeta, artista, titulo, duracion}}}`. Solo lo escribe su dueño. Incluye las canciones elegibles (`_carpeta_elegible`: analizadas, sin `sharing.excluir` ni carpetas técnicas; «Sounds» entra, porque no está excluida por defecto). `publicar_organizacion()` corre en cada vuelta del vigilante y al terminar una subida, y solo escribe si cambió (firma SHA-256 en `data/sharing_estado.json`, `org_firma`). Un rol sin permiso de escribir la omite, como las ediciones. Lo que viene de la nube no es de fiar: la carpeta pasa por `_carpeta_segura` (sin separadores ni carpetas técnicas).
+
+**Destino al bajar.** `bajar(hashes, destino=None)`: `None` o `"sin_clasificar"` lo deja en «Sin clasificar» (también con `auto_bajar`); con el nombre de un miembro va a la carpeta que esa persona le dio (por hash o por copia exacta) y, si no la tiene o es «Sin clasificar», a «Sin clasificar».
+
+**Sincronizar con una persona** (una sola vez, con vista previa). `plan_sincronizar(miembro)` empareja mis canciones con su organización (hash o copia exacta) y devuelve `{mover, bajar, no_en_nube, quedan, sin_cambio, bytes_bajar}`. Mueve solo si su carpeta difiere de la mía y no es «Sin clasificar»; nunca mueve canciones mías de carpetas excluidas; baja lo suyo que no tengo y está en la nube (sin lo que descarté); lo que solo tengo yo se queda. `sincronizar(miembro)` primero mueve con `catalog.edit(ruta, {folder})`, la misma vía que «Mover a…» de la Biblioteca (renombra, reescribe tags, marca la carpeta como manual y actualiza la caché de análisis; si el nombre ya existe en el destino no la pisa y lo informa), luego baja con `destino=miembro`, cambia la ruta de lo movido en `database.xml` de VirtualDJ (`VdjDatabase.mover`, con backup; con VirtualDJ abierto no empieza, porque lo pisaría al cerrarse), exporta una sola vez y vuelve a publicar la organización. `resumen_plan` es la versión liviana para la interfaz.
+
+**Servidor** (`ui/server.py`, `sharing_api`). Todo con `X-Token` y después de `config_ok`. Errores: `{ok:false, error, codigo?, url?}` con `codigo` en `token_invalido`, `r2_no_activado` (con `url`), `revocado`, `sin_internet`, `nombre_en_uso` o `codigo_invalido`.
+- `get_state.sharing`: resumen ligero, sin red (configurado, biblioteca, rol, permisos, error, `subida`, `bajada`, `sincronia`, contadores de la última comparación, `para_bajar_n`, `sugerencias`, `backend`).
+- GET: `/api/sharing` (estado completo y última comparación en caché), `token_url`, `resumen_subida?excluir=A,B`, `carpetas`, `miembros`, `sugerencias?ruta=`, `organizaciones` (quién publicó la suya, sin contarte a ti) y `sincronizar_plan?miembro=` (conteos, resumen por carpeta destino y unas filas de muestra).
+- POST: `comparar` (con red), `verificar_token`, `crear`, `decodificar`, `unirse`, `primera_subida`, `subida` (pausar, reanudar, reintentar), `subir`, `bajar` (acepta `destino`), `sincronizar`, `descartar`, `ajuste`, `invitar`, `rol`, `revocar`, `usar_la_suya`, `salir`.
+- `bajar` entra a la cola de trabajos (tipo `sharing`, una fila por canción) y exporta una sola vez al terminar. `sincronizar` también entra a la cola y muestra «Moviendo N de M» y «Bajando N de M» en la fase del trabajo.
+- `salir` desconecta este PC: detiene vigilante y subida y borra `config/sharing.json` y `data/sharing_*.json`. No toca la nube (ni siquiera si eres el creador) ni la música; sirve, por ejemplo, para pasar de la nube local de pruebas a Cloudflare.
+- Crear o unirse relee la conexión (`recargar()`) y arranca el vigilante; no se puede crear ni unirse si ya hay una biblioteca.
+
+**Hilos.** Subida (arranca al encolar o al abrir la app con `retomar()`), vigilante (revisa la nube al abrir y cada `sharing.cada_min`; baja solo con `auto_bajar`, si no avisa) y subida de ediciones (un hilo corto tras editar una canción a mano).
+
+**Ganchos.** Al terminar el análisis de una canción (`pipeline.organize_stage`) y de un lote de la Biblioteca con análisis (`catalog.process`), `pipeline.compartir_auto` la encola si hay biblioteca y `auto_compartir` está activo. Al editar a mano (`/api/library/edit` y `/bulk`), `sharing_subir_ediciones`.
+
+**Config `sharing.*`:** `backend` (`r2`; `local` es un modo oculto de pruebas: la nube es una carpeta y aparece `/api/sharing/crear_local`), `excluir` (carpetas que no se suben), `auto_compartir`, `auto_bajar`, `cada_min`, `ver_sugerencias`, `gracia_rol_dias`. La conexión y las llaves van en `config/sharing.json`, no en `config.json`.
+
+**Pruebas:** `tests/test_sharing.py`, `test_sharing_invites.py`, `test_sharing_organizacion.py` (motor, contra carpetas) y `test_sharing_server.py` (endpoints por HTTP con varios «PCs» temporales). Nada toca la nube real.
+
+**Falta verificar con una cuenta real de Cloudflare:** las claves del enlace prellenado del token (`TOKEN_PERMISSION_KEYS`; si no sirven, el asistente muestra la lista de permisos), el nombre de los grupos de permisos de R2, el tiempo que tarda un token nuevo en funcionar, y la subida y bajada multipart con `R2Storage` real.
+
 ## Configuración
 
 Un solo archivo: `config/config.json` (no va en git). Se crea con el asistente de la primera vez, a partir de `config/config.example.json`. Variables de entorno: `DJHUB_CONFIG` (otra ruta de config) y `DJHUB_DATA` (otra carpeta de datos).
@@ -201,11 +264,12 @@ Un solo archivo: `config/config.json` (no va en git). Se crea con el asistente d
 | `analyzer.virtualdj_db` | ruta de `database.xml` |
 | `analyzer.agregar_nuevas` | crear en VirtualDJ las canciones que todavía no vio (por defecto sí) |
 | `analyzer.genero`, `analyzer.escribir_cues`, `analyzer.procesos` | modelo de género, hot cues, procesos de CPU |
-| `yt_other_version` | `accept` o `review`: qué hacer si YouTube solo tiene otra duración |
-| `yt_duration_tolerance_s`, `yt_max_diff_s`, `yt_candidates` | tolerancias de la búsqueda |
+| `yt_umbral`, `yt_music` | puntaje mínimo para bajar solo un equivalente que no es exacto; usar YouTube Music como primera fuente |
+| `yt_duration_tolerance_s`, `yt_max_diff_s`, `yt_candidates`, `yt_dur_max_s` | tolerancias de la búsqueda; duración máxima de un equivalente cuando SoundCloud no da la suya |
 | `parallel_downloads` | descargas a la vez |
 | `aliases`, `omit_artists`, `strip_labels`, `strip_patterns` | limpieza de nombres |
 | `min_duration_s`, `dup_tolerance_s` | previews y copias exactas |
+| `sharing.*` | ver Sharing |
 
 El estado de cada biblioteca vive en `<base_dir>/_config/`: `meta.json` (metadatos de lo descargado), `descargadas*.txt` (para no repetir descargas), `review.json` (cola de revisión) e `index.json` (caché de duraciones).
 
@@ -213,6 +277,8 @@ El estado de cada biblioteca vive en `<base_dir>/_config/`: `meta.json` (metadat
 
 ```
 python -m djhub                     app en el navegador (127.0.0.1:8765, con token)
+python -m djhub --app               app en su propia ventana (pywebview)
+python -m djhub --solo-servidor     desarrollo: solo el servidor, imprime la URL (sin ventana)
 python -m djhub run [link]          flujo completo con progreso en consola
 python -m djhub organize doctor     revisa herramientas
 python -m djhub organize process    organizar la bandeja sin análisis

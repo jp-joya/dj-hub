@@ -5,6 +5,7 @@
 - Nunca toca BPM, tonalidad, puntos de automix ni cues que pusiste a mano.
 VirtualDJ debe estar CERRADO: si está abierto, al salir sobrescribe el archivo.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -19,9 +20,28 @@ def _key(path):
     return os.path.normcase(os.path.normpath(str(path).replace("/", "\\")))
 
 
+def documents_dir() -> str:
+    """Carpeta Documentos real del usuario (puede estar movida a otro disco o a OneDrive)."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            guid = (ctypes.c_ubyte * 16)(*bytes.fromhex("D09AD3FD8F23AF46ADB46C85480369C7"))   # FOLDERID_Documents
+            out = ctypes.c_wchar_p()
+            fn = ctypes.windll.shell32.SHGetKnownFolderPath
+            fn.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.HANDLE, ctypes.POINTER(ctypes.c_wchar_p)]
+            if fn(guid, 0, None, ctypes.byref(out)) == 0 and out.value:
+                path = out.value
+                ctypes.windll.ole32.CoTaskMemFree(out)
+                return path
+        except Exception:
+            pass
+    return os.path.join(os.path.expanduser("~"), "Documents")
+
+
 def database_for(music_root, configured: str = "") -> str:
     """VirtualDJ guarda las canciones de cada disco en <disco>:\\VirtualDJ\\database.xml (y las del disco del
-    sistema en Documentos). Si la configurada está en otro disco que la música, se usa la del disco de la
+    sistema en Documentos, que se usa como último respaldo). Si la configurada está en otro disco que la música, se usa la del disco de la
     música cuando existe. -> ruta o ''."""
     root = os.path.splitdrive(str(music_root))[0].upper()
     if configured:
@@ -31,7 +51,10 @@ def database_for(music_root, configured: str = "") -> str:
         cand = os.path.join(root + os.sep, "VirtualDJ", "database.xml")
         if os.path.exists(cand):
             return cand
-    return configured if configured and os.path.exists(configured) else ""
+    if configured and os.path.exists(configured):
+        return configured
+    cand = os.path.join(documents_dir(), "VirtualDJ", "database.xml")
+    return cand if os.path.exists(cand) else ""
 
 
 def virtualdj_running():
@@ -68,6 +91,24 @@ class VdjDatabase:
                 self.relinked = getattr(self, "relinked", 0) + 1
                 return True
         return False
+
+    def mover(self, pares) -> int:
+        """Canciones que DJ hub movió de carpeta: `pares` = [(ruta_vieja, ruta_nueva)]. Cambia la ruta (y el tamaño,
+        porque al mover se reescriben los tags) de su entrada, así no pierden BPM, cues ni historial. -> cuántas."""
+        n = 0
+        for vieja, nueva in pares:
+            s = self.songs.get(_key(vieja))
+            if s is None or _key(nueva) in self.songs:
+                continue
+            s.set("FilePath", str(nueva))
+            try:
+                s.set("FileSize", str(os.path.getsize(nueva)))
+            except OSError:
+                pass
+            del self.songs[_key(vieja)]
+            self.songs[_key(nueva)] = s
+            n += 1
+        return n
 
     def add_song(self, filepath, size, artist="", title="", length=0.0):
         """Crea la entrada de una canción que VirtualDJ todavía no vio (BPM y key los calcula él al cargarla)."""
@@ -172,3 +213,60 @@ class VdjDatabase:
         ET.parse(tmp)  # validar antes de reemplazar
         os.replace(tmp, self.path)
         return bdir / f"database-{stamp}.xml"
+
+
+# ------------------------------------------------------- canciones movidas por DJ hub
+def _p_pendientes() -> Path:
+    from djhub import config as hubcfg
+    return hubcfg.data_dir() / "vdj_rutas_pendientes.json"
+
+
+def pendientes() -> list:
+    """[(ruta_vieja, ruta_nueva)] que no se pudieron escribir porque VirtualDJ estaba abierto."""
+    try:
+        return [tuple(x) for x in json.loads(_p_pendientes().read_text("utf-8"))]
+    except (OSError, ValueError):
+        return []
+
+
+def _guardar_pendientes(pares):
+    p = _p_pendientes()
+    if not pares:
+        p.unlink(missing_ok=True)
+        return
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(pares, ensure_ascii=False), "utf-8")
+    os.replace(tmp, p)
+
+
+def _juntar(viejos, nuevos):
+    """Encadena movimientos: A→B y luego B→C queda A→C (VirtualDJ todavía tiene A)."""
+    out = [list(x) for x in viejos]
+    for a, b in nuevos:
+        for x in out:
+            if _key(x[1]) == _key(a):
+                x[1] = str(b)
+                break
+        else:
+            out.append([str(a), str(b)])
+    return [x for x in out if _key(x[0]) != _key(x[1])]
+
+
+def registrar_movidas(pares, music_root, configured: str = "") -> str:
+    """DJ hub movió canciones (Biblioteca, deshacer, Sharing): cambia su ruta en `database.xml` (con backup) para que
+    no pierdan cues ni historial. Con VirtualDJ abierto quedan pendientes y se escriben la próxima vez que esté
+    cerrado. -> "ok", "pendiente" o "sin_vdj"."""
+    db = database_for(music_root, configured)
+    if not db:
+        return "sin_vdj"
+    todos = _juntar(pendientes(), pares)
+    if not todos:
+        return "ok"
+    if virtualdj_running():
+        _guardar_pendientes(todos)
+        return "pendiente"
+    d = VdjDatabase(db)
+    if d.mover(todos):
+        d.save()
+    _guardar_pendientes([])
+    return "ok"

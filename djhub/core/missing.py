@@ -7,6 +7,7 @@ en YouTube, eliges el candidato correcto (o pegas un link) y las descargas.
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -22,33 +23,12 @@ def _path():
 
 def load() -> list[dict]:
     with LOCK:
-        items = om.jload(_path(), [])
-        _migrate_review(items)
-        return items
+        return om.jload(_path(), [])
 
 
 def save(items: list[dict]):
     with LOCK:
         om.jsave(_path(), items)
-
-
-def _migrate_review(items):
-    """Las dudas de YouTube que quedaron en la revisión (versión anterior) pasan a Faltantes."""
-    review = om.load_review()
-    yt = [i for i in review if i.get("type") == "yt"]
-    if not yt:
-        return
-    known = {i["id"] for i in items}
-    for r in yt:
-        if r["sc_id"] not in known:
-            items.append({"id": r["sc_id"], "artist": r.get("artist", ""), "title": r["title"], "duration": r.get("duration", 0),
-                          "url": r.get("url", ""), "playlist": r.get("playlist", ""), "folder": "", "added": time.time(),
-                          "status": "buscada", "level": r.get("level", ""),
-                          "cands": [{"yt_id": c["yt_id"], "titulo": c["titulo"], "canal": c["canal"], "dur": c["dur"],
-                                     "otra_version": c.get("otra_version", False)} for c in r.get("candidatos", [])],
-                          "pick": None})
-    om.save_review([i for i in review if i.get("type") != "yt"])
-    om.jsave(_path(), items)
 
 
 def add(scs: list[dict], playlist: str = "", folder: str = "", reason: str = "") -> int:
@@ -98,9 +78,8 @@ def _update(item_id: str, **kw):
 
 def search(R, ids: list[str] | None = None):
     """Busca en YouTube (en paralelo). Lo exacto queda preseleccionado; lo demás, para que elijas."""
-    from djhub.core import pipeline, youtube
+    from djhub.core import equivalentes, pipeline, youtube
     items = [i for i in load() if (ids is None and i["status"] in ("pendiente", "error")) or (ids and i["id"] in ids)]
-    accept = om.C["cfg"].get("yt_other_version") == "accept"
     log = []
     for i in items:
         R.add(i["id"], i["artist"], i["title"], playlist=i.get("playlist") or "Faltantes", stage="youtube")
@@ -112,8 +91,9 @@ def search(R, ids: list[str] | None = None):
         R.set(i["id"], pipeline.WORKING, "Buscando en YouTube")
         _update(i["id"], status="buscando")
         try:
-            sc = {"id": i["id"], "artist": i["artist"], "title": i["title"], "duration": i["duration"], "url": i["url"]}
-            r = youtube.search(sc, accept, log=log, cancel=lambda: R.cancel)
+            sc = {"id": i["id"], "artist": i["artist"], "title": i["title"], "duration": i["duration"], "url": i["url"],
+                  "playlist": i.get("playlist", "")}
+            r = youtube.search(sc, log=log, cancel=lambda: R.cancel)
             if R.cancel:
                 _update(i["id"], status="pendiente")
                 R.set(i["id"], pipeline.SKIPPED, "Cancelada")
@@ -125,13 +105,20 @@ def search(R, ids: list[str] | None = None):
         cands = [{"yt_id": c["yt_id"], "titulo": c["titulo"], "canal": c["canal"], "dur": c["dur"],
                   "otra_version": not c["exact"]} for c in r["cands"][:5]]
         pick = r["pick"] or (cands[0]["yt_id"] if r["level"] in ("aproximada", "otra_version") and cands else None)
-        _update(i["id"], status="buscada", level=r["level"], cands=cands, pick=pick)
+        _update(i["id"], status="buscada", level=r["level"], cands=cands, pick=pick,
+                equiv=equivalentes.mark_for(sc, r))
         msg = {"exacta": "Encontrada", "probable": "Encontrada (parecida)", "otra_version": "Otra versión",
-               "aproximada": "Posible: confírmala", "dudosa": "Dudosa: elige", "ninguna": "No apareció"}[r["level"]]
-        R.set(i["id"], pipeline.DONE if r["level"] in ("exacta", "probable") else pipeline.REVIEW, msg)
+               "aproximada": "Por confirmar", "dudosa": "Por confirmar", "ninguna": "No apareció"}[r["level"]]
+        R.set(i["id"], pipeline.DONE if r["pick"] else pipeline.REVIEW, msg)
 
-    with ThreadPoolExecutor(max_workers=SEARCH_WORKERS) as ex:
-        list(ex.map(one, items))
+    if items and not youtube.alcanzable():    # sin YouTube no se espera canción por canción
+        for i in items:
+            _update(i["id"], status="error")
+            R.set(i["id"], pipeline.ERROR, "YouTube no responde")
+        R.note("YouTube no responde: apaga la VPN y reintenta.")
+    else:
+        with ThreadPoolExecutor(max_workers=SEARCH_WORKERS) as ex:
+            list(ex.map(one, items))
     om.jsave(om.C["cfgdir"] / "youtube_log.json", log)
     R.phase = "Cancelado" if R.cancel else "Terminado"
     R.finished = time.time()
@@ -148,7 +135,8 @@ def download(R, ids: list[str], steps: dict | None = None):
         meta = om.load_meta()
         for i in items:
             base = meta.get(i["id"], {})
-            meta[i["pick"]] = {**base, "id": i["id"], "artist": i["artist"], "title": i["title"],
+            eq = i.get("equiv") if (i.get("equiv") or {}).get("yt_id") == i["pick"] else None   # elegido a mano: sin marca
+            meta[i["pick"]] = {**base, **({"equivalente": eq} if eq else {}), "id": i["id"], "artist": i["artist"], "title": i["title"],
                                "artist_is_publisher": True, "duration": i["duration"], "url": i["url"],
                                "source": "youtube", "sc_dur": i["duration"], "playlist": i.get("playlist", ""),
                                "playlist_folder": i.get("folder", "")}
@@ -164,7 +152,7 @@ def download(R, ids: list[str], steps: dict | None = None):
     ok = [i["id"] for i in items if i["pick"] in got]
     for i in items:
         if i["pick"] not in got:
-            R.set(i["id"], pipeline.ERROR, "Falló la descarga de YouTube")
+            R.set(i["id"], pipeline.ERROR, "Falló la descarga")
             _update(i["id"], status="error")
     remove(ok)
     if not R.cancel:
@@ -199,6 +187,26 @@ def playlists_text() -> dict[str, str]:
         if text and text not in rows:
             rows.append(text)
     return {k: "\n".join(v) + "\n" for k, v in groups.items()}
+
+
+def read_txt(path) -> list[dict]:
+    """Lee un TXT de «Artista - Título» (uno por línea) -> [{artist, title}].
+    Ignora vacías, comentarios (#), encabezados sin « - » y la numeración al inicio («1. », «02) », «3 - »)."""
+    import re
+    out = []
+    for raw in Path(path).read_text("utf-8-sig", errors="replace").splitlines():
+        ln = " ".join(om.asciify(raw).split())
+        if not ln or ln.startswith("#"):
+            continue
+        ln = re.sub(r"^\d+\s*[.)]\s+", "", ln)
+        if ln.count(" - ") >= 2:
+            ln = re.sub(r"^\d+\s+-\s+", "", ln)
+        if " - " not in ln:
+            continue
+        artist, title = [x.strip() for x in ln.split(" - ", 1)]
+        if artist and title:
+            out.append({"artist": artist, "title": title})
+    return out
 
 
 def export_txt() -> list:

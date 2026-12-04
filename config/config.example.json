@@ -39,7 +39,18 @@
   "yt_duration_tolerance_s": 3,
   "yt_candidates": 8,
   "parallel_downloads": 5,
-  "yt_other_version": "review",
   "yt_max_diff_s": 120,
-  "strip_patterns": []
+  "yt_dur_max_s": 540,
+  "yt_music": true,
+  "yt_umbral": 8.0,
+  "strip_patterns": [],
+  "sharing": {
+    "backend": "r2",
+    "excluir": ["Propias"],
+    "auto_compartir": true,
+    "auto_bajar": false,
+    "cada_min": 60,
+    "ver_sugerencias": false,
+    "gracia_rol_dias": 7
+  }
 }

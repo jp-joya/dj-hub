@@ -203,6 +203,140 @@
         "level": "aproximada",
         "primer_candidato": "fUnKtRiBu01"
       }
+    },
+    {
+      "nombre": "Coma de ancho completo entre artistas",
+      "origen": "modelado",
+      "legacy": false,
+      "sc": {
+        "id": "900001",
+        "artist": "Alpha，Beta",
+        "artist_is_publisher": false,
+        "title": "Night Run",
+        "duration": 300
+      },
+      "resultados": [
+        {
+          "id": "fwComma0001",
+          "title": "Night Run",
+          "channel": "Beta - Topic",
+          "duration": 300.0
+        }
+      ],
+      "esperado": {
+        "pick": "fwComma0001",
+        "level": "exacta"
+      }
+    },
+    {
+      "nombre": "«Music» es parte del título",
+      "origen": "modelado",
+      "legacy": false,
+      "sc": {
+        "id": "900002",
+        "artist": "",
+        "artist_is_publisher": false,
+        "title": "Foo - Dark Music",
+        "duration": 240
+      },
+      "resultados": [
+        {
+          "id": "musDist0001",
+          "title": "Foo - Dark",
+          "channel": "Foo",
+          "duration": 240.0
+        },
+        {
+          "id": "musReal0001",
+          "title": "Foo - Dark Music",
+          "channel": "Foo",
+          "duration": 240.0
+        }
+      ],
+      "esperado": {
+        "pick": "musReal0001",
+        "level": "exacta",
+        "primer_candidato": "musReal0001"
+      }
+    },
+    {
+      "nombre": "YouTube Music gana (canción Topic)",
+      "origen": "modelado",
+      "legacy": false,
+      "sc": {
+        "id": "900003",
+        "artist": "Gamma",
+        "artist_is_publisher": false,
+        "title": "Deep Signal",
+        "duration": 280
+      },
+      "ytmusic": [
+        {
+          "id": "ytmSong0001",
+          "title": "Deep Signal",
+          "channel": "Gamma",
+          "duration": 280,
+          "topic": true,
+          "album": "Deep EP"
+        }
+      ],
+      "resultados": [
+        {
+          "id": "ytdOther001",
+          "title": "Gamma - Deep Signal",
+          "channel": "Some Uploader",
+          "duration": 281.0
+        }
+      ],
+      "esperado": {
+        "pick": "ytmSong0001",
+        "level": "exacta",
+        "fuente": "ytmusic"
+      }
+    },
+    {
+      "nombre": "YouTube Music sin resultado: respaldo con yt-dlp",
+      "origen": "modelado",
+      "legacy": false,
+      "sc": {
+        "id": "900004",
+        "artist": "Gamma",
+        "artist_is_publisher": false,
+        "title": "Deep Signal",
+        "duration": 280
+      },
+      "ytmusic": [],
+      "resultados": [
+        {
+          "id": "ytdOther001",
+          "title": "Gamma - Deep Signal",
+          "channel": "Gamma",
+          "duration": 280.0
+        }
+      ],
+      "esperado": {
+        "pick": "ytdOther001",
+        "level": "exacta",
+        "fuente": "ytdlp"
+      }
+    },
+    {
+      "nombre": "Búsqueda fallida no es «ninguna»",
+      "origen": "modelado",
+      "legacy": false,
+      "sc": {
+        "id": "900005",
+        "artist": "Gamma",
+        "artist_is_publisher": false,
+        "title": "Deep Signal",
+        "duration": 280
+      },
+      "falla": true,
+      "ytmusic": [],
+      "resultados": [],
+      "esperado": {
+        "error": true
+      }
     }
   ]
 }

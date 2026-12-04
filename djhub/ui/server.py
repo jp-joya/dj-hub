@@ -2,8 +2,10 @@
 """
 Interfaz de DJ hub en el navegador. Sin dependencias extra.
 
-    python -m djhub            # abre http://127.0.0.1:8765
-    python -m djhub --no-open  # sin abrir el navegador
+    python -m djhub                   # abre http://127.0.0.1:8765 en el navegador
+    python -m djhub --app             # ventana propia sin marco (pywebview)
+    python -m djhub --solo-servidor   # desarrollo: solo el servidor, imprime la URL
+    python -m djhub --no-open         # sin abrir nada
 
 Solo escucha en 127.0.0.1 y exige un token aleatorio (impide que otras paginas la usen).
 """
@@ -201,7 +203,7 @@ def queue_worker():
         if item.get("kind", "descarga") == "descarga":
             item["label"] = item.get("pname") or first.get("playlist") or item["label"]
         item["status"] = "cancelada" if R.phase == "Cancelado" else "con error" if R.error else "lista"
-        if item.get("kind", "descarga") in ("descarga", "biblioteca", "nuevas"):
+        if item.get("kind", "descarga") in ("descarga", "reintento", "biblioteca", "nuevas"):
             A.last_paths = list(R.done_paths)
         snap = R.snapshot()
         with A.lock:
@@ -228,6 +230,57 @@ def queue_state():
     return out
 
 
+# Trabajos que son de canciones de una playlist y que inicia la app (no el usuario pegando links).
+SONG_KINDS = ("reintento", "reintentar", "equivalentes", "faltantes")
+
+
+def playlist_state(items=None):
+    """Lista de playlists de Descarga: solo las que el usuario pegó (kind "descarga"). Lo que inicia la app
+    (reintentos, YouTube, VPN, Equivalentes, Faltantes) no agrega filas: sus canciones se ven en la playlist a la
+    que pertenecen, que aparece «procesando» mientras corre el trabajo. Sin playlist original (p. ej. tras
+    reiniciar) se crea una entrada por nombre de playlist. Los trabajos siguen intactos en `A.queue`."""
+    items = queue_state() if items is None else items
+    out = [{**i, "jobs": [i["id"]]} for i in items if i["kind"] == "descarga"]
+
+    def stub(name, it):
+        return {"id": it["id"], "label": name, "status": it["status"], "dest": "", "n_urls": 0, "kind": "descarga",
+                "position": it["position"], "started": it["started"], "finished": it["finished"],
+                "virtual": True, "jobs": [],
+                "run": {"source": "", "phase": it["run"]["phase"], "tracks": [], "counts": {}, "notes": [],
+                        "started": it["started"], "finished": it["finished"], "error": ""}}
+
+    for it in items:
+        if it["kind"] not in SONG_KINDS or not it["run"] or not it["run"]["tracks"]:
+            continue
+        groups = {}
+        for t in it["run"]["tracks"]:
+            groups.setdefault(t.get("playlist") or it["label"], []).append(t)
+        for name, tracks in groups.items():
+            host = next((o for o in reversed(out) if o["label"] == name
+                         or any(t.get("playlist") == name for t in (o["run"] or {}).get("tracks", []))), None)
+            if host is None:
+                host = stub(name, it)
+                out.append(host)
+            if it["id"] not in host["jobs"]:
+                host["jobs"].append(it["id"])
+            run = host["run"] = dict(host["run"] or stub(name, it)["run"])
+            merged = list(run["tracks"])
+            for t in tracks:
+                pos = next((n for n, x in enumerate(merged) if x["key"] == t["key"]), None)
+                if pos is None:
+                    merged.append(t)
+                else:
+                    merged[pos] = t
+            counts = {}
+            for t in merged:
+                counts[t["status"]] = counts.get(t["status"], 0) + 1
+            run.update(tracks=merged, counts=counts)
+            if it["status"] == "procesando":
+                host["status"] = "procesando"
+                run.update(phase=it["run"]["phase"], finished=None)
+    return out
+
+
 def jobs_summary():
     cur = next((q for q in A.queue if q["status"] == "procesando"), None)
     return {"running": cur["label"] if cur else None, "running_kind": cur.get("kind", "descarga") if cur else None,
@@ -235,8 +288,11 @@ def jobs_summary():
 
 
 def find_track(key: str, item_id=None):
+    ids = None
+    if item_id is not None:            # la playlist que se ve puede incluir canciones de otros trabajos
+        ids = {item_id} | {j for p in playlist_state() if p["id"] == item_id for j in p["jobs"]}
     for q in reversed(A.queue):
-        if q["run"] and (item_id is None or q["id"] == item_id) and key in q["run"].tracks:
+        if q["run"] and (ids is None or q["id"] in ids) and key in q["run"].tracks:
             return q, q["run"].tracks[key]
     if A.run and key in A.run.tracks:
         return None, A.run.tracks[key]
@@ -247,20 +303,23 @@ def retry(body: dict):
     """Reintenta canciones que fallaron al descargar: se agregan a la cola como una playlist más."""
     groups = {}
     keys = body.get("keys")
+    ids = {body["item"]} if body.get("item") else None
+    if ids:                            # la playlist que se ve puede incluir canciones de otros trabajos
+        ids |= {j for p in playlist_state() if p["id"] == body["item"] for j in p["jobs"]}
     for q in A.queue:
         R = q["run"]
-        if not R or (body.get("item") and q["id"] != body["item"]):
+        if not R or (ids and q["id"] not in ids):
             continue
         for k, t in list(R.tracks.items()):
             if t.get("retry") and t.get("url") and (not keys or k in keys) and t["status"] in (pipeline.ERROR, pipeline.SKIPPED):
                 g = groups.setdefault(t.get("playlist") or q["label"], {"urls": [], "dest": q["dest"], "steps": q["steps"]})
                 if t["url"] not in g["urls"]:
                     g["urls"].append(t["url"])
-                    R.set(k, step="Reintentando: en cola", retry=False)
+                    R.set(k, step="En cola", retry=False)
     if not groups:
         return {"ok": False, "error": "No hay canciones fallidas para reintentar"}
     for pl, g in groups.items():
-        enqueue(g["urls"], f"Reintento: {pl}", g["steps"], g["dest"], pname=pl)
+        enqueue(g["urls"], f"Reintento: {pl}", g["steps"], g["dest"], pname=pl, kind="reintento")
     return {"ok": True, "queued": sum(len(g["urls"]) for g in groups.values())}
 
 
@@ -368,14 +427,45 @@ def missing_action(action: str, body: dict):
     return {"ok": False, "error": "Acción desconocida"}
 
 
+def equivalentes_action(action: str, body: dict):
+    """Sí/No de la pestaña Equivalentes. Bajar un pendiente va por la cola, con progreso."""
+    from djhub.core import equivalentes as eq
+    if action in ("confirmar", "rechazar"):
+        key = str(body.get("key") or "")
+        if not key:
+            return {"ok": False, "error": "Falta la canción"}
+        if action == "rechazar":
+            return _ok(eq.rechazar_pendiente(key))
+        y = yt_id(body.get("yt_id") or "") if body.get("yt_id") else None
+        label = "Equivalentes: descargar de YouTube"
+        return enqueue_job("equivalentes", label, lambda R: eq.confirmar_pendiente(R, key, y), key=key)
+    if action in ("confirmar_bajada", "rechazar_bajada"):
+        path = str(body.get("path") or "")
+        if not path:
+            return {"ok": False, "error": "Falta la canción"}
+        if action == "confirmar_bajada":
+            return _ok(eq.confirmar_bajada(path))
+        if A.busy:
+            return {"ok": False, "error": "Espera a que termine el proceso en curso"}
+        res = _ok(eq.rechazar_bajada(path))
+        om.collection_index()
+        return res
+    return {"ok": False, "error": "Acción desconocida"}
+
+
+def _ok(done: bool):
+    return {"ok": True} if done else {"ok": False, "error": "Ya no está pendiente"}
+
+
 def clear_queue(body: dict):
     if A.busy:
         return {"ok": False, "error": "Espera a que termine el proceso en curso"}
     keys = body.get("keys")
     n = pipeline.clear_queue(A.run, keys if keys else None)
     if not keys:                      # limpiar todo: también las listas de la pantalla y la revisión
-        n += len(om.load_review())
-        om.save_review([])
+        rev = om.load_review()          # los equivalentes de YouTube por confirmar se quedan: viven en su pestaña
+        n += len([i for i in rev if i.get("type") != "yt"])
+        om.save_review([i for i in rev if i.get("type") == "yt"])
         A.run = None
         A.queue = [q for q in A.queue if q["status"] in ("en cola", "procesando")]
     return {"ok": True, "removed": n}
@@ -419,12 +509,388 @@ def apply_review(answers: list):
     return start(R, job)
 
 
+def _vdj_movidas(res: dict, movidas: dict):
+    """Lo que la Biblioteca movió cambia de ruta en VirtualDJ (no pierde cues ni historial). Con VirtualDJ abierto
+    queda pendiente y la respuesta lleva un aviso corto."""
+    pares = [(a, b) for a, b in movidas.items() if a and b and os.path.normcase(a) != os.path.normcase(b)]
+    if not pares:
+        return
+    from djhub.analyzer import vdj
+    try:
+        est = vdj.registrar_movidas(pares, om.C["root"], (om.C.get("raw") or {}).get("analyzer", {}).get("virtualdj_db", ""))
+    except Exception as e:                                             # noqa: BLE001 (la música ya está movida)
+        notify.dlog(f"vdj: no pude actualizar rutas {e!r}")
+        return
+    if est == "pendiente":
+        res["aviso"] = "VirtualDJ está abierto: el cambio se guarda cuando lo cierres"
+
+
+def _vdj_vigilar():
+    """Si quedaron rutas pendientes (se movió con VirtualDJ abierto), las escribe en cuanto VirtualDJ se cierra."""
+    from djhub.analyzer import vdj
+    while True:
+        time.sleep(60)
+        try:
+            if om.C and vdj.pendientes() and not vdj.virtualdj_running():
+                vdj.registrar_movidas([], om.C["root"], (om.C.get("raw") or {}).get("analyzer", {}).get("virtualdj_db", ""))
+        except Exception as e:                                         # noqa: BLE001 (se reintenta en la próxima vuelta)
+            notify.dlog(f"vdj: rutas pendientes {e!r}")
+
+
+# ------------------------------------------------------------------ sharing
+def sharing_estado_ligero():
+    """`sharing` de get_state: sin red (solo lo que el motor ya tiene en memoria)."""
+    from djhub.sharing import sync
+    s = sync.instancia()
+    e = s.estado()
+    cont = (e.get("resumen") or {}).get("contadores") or {}
+    return {"configurado": e["configurado"], "biblioteca": e["biblioteca"], "rol": e["rol"],
+            "puede_subir": bool(e["configurado"] and s.puede_subir()), "puede_invitar": e["puede_invitar"],
+            "es_creador": e["es_creador"], "error": e["error"], "subida": e["subida"], "bajada": e["bajada"],
+            "sincronia": e["sincronia"],
+            "contadores": cont or None, "para_bajar_n": cont.get("para_bajar", 0), "sugerencias": e["sugerencias"],
+            "backend": e["backend"] or s.ajustes().get("backend")}
+
+
+def sharing_error(e: Exception) -> dict:
+    """Excepción del motor -> {ok:false, error, codigo?, url?} con texto corto para el usuario."""
+    from djhub.sharing import cloudflare, invites, storage
+    notify.dlog(f"sharing: {type(e).__name__}: {e!r} causa={e.__cause__!r}"[:600])
+    if isinstance(e, cloudflare.R2NoActivado):
+        return {"ok": False, "error": str(e), "codigo": "r2_no_activado", "url": e.url}
+    if isinstance(e, cloudflare.CloudflareError):
+        if e.codigo == "red" or (e.status is None and "conexi" in str(e).lower()):
+            return {"ok": False, "error": "Sin internet: revisa tu conexión e inténtalo de nuevo", "codigo": "sin_internet"}
+        if e.status in (400, 401, 403) or e.codigo in (6003, 9109, 10000):
+            return {"ok": False, "codigo": "token_invalido",
+                    "error": "Ese token no sirve: revisa que lo copiaste completo y que tiene los permisos del asistente"}
+        return {"ok": False, "error": f"Cloudflare dice: {e}"}
+    if isinstance(e, storage.AccesoDenegado):
+        return {"ok": False, "codigo": "revocado", "error": "Tu acceso a la biblioteca fue revocado o no alcanza para esto"}
+    if isinstance(e, invites.NombreEnUso):
+        return {"ok": False, "codigo": "nombre_en_uso", "error": str(e)}
+    if isinstance(e, invites.CodigoInvalido):
+        return {"ok": False, "codigo": "codigo_invalido", "error": str(e)}
+    if isinstance(e, (OSError, ConnectionError, TimeoutError)) or (
+            isinstance(e, storage.StorageError) and str(e).startswith("Error de red")):
+        return {"ok": False, "codigo": "sin_internet", "error": "Sin internet: revisa tu conexión e inténtalo de nuevo"}
+    if isinstance(e, KeyError):
+        return {"ok": False, "error": str(e.args[0]) if e.args else "No encontrado"}
+    if isinstance(e, (PermissionError, ValueError, RuntimeError)):
+        return {"ok": False, "error": str(e)}
+    return {"ok": False, "error": f"No pude completar la acción ({type(e).__name__}): {e}"}
+
+
+def _sharing_hashes(body) -> list:
+    h = body.get("hashes")
+    if not isinstance(h, list) or not h or not all(isinstance(x, str) and x for x in h):
+        raise ValueError("No elegiste canciones")
+    return h
+
+
+def _sharing_bajar_job(s, hashes: list, destino: str | None = None):
+    meta = s.catalogo_nube(refrescar=False)
+    R = pipeline.Run("Bajar de Sharing")
+    R.phase = "Bajando de Sharing"
+    for h in hashes:
+        m = meta.get(h) or {}
+        R.add(h, m.get("artista", ""), m.get("titulo", "") or h[:8])
+        R.set(h, step="En cola para bajar")
+
+    def job():
+        parar = threading.Event()
+
+        def vigilar():                                   # el motor no avisa canción a canción: se lee su avance
+            while not parar.wait(0.5):
+                b = s._bajada
+                if b:
+                    R.phase = f"Bajando {min(b['hechas'] + 1, b['total'])} de {b['total']}" + (f": {b['actual']}" if b["actual"] else "")
+        threading.Thread(target=vigilar, daemon=True).start()
+        try:
+            res = s.bajar(hashes, log=om.say, destino=destino)
+        finally:
+            parar.set()
+        malas = {e.get("hash"): e["error"] for e in res["errores"] if e.get("hash")}
+        for h in hashes:
+            if h in malas:
+                R.set(h, pipeline.ERROR, "No se pudo bajar", detail=str(malas[h])[:160])
+            else:
+                R.set(h, pipeline.DONE, "Lista")
+        partes = [f"{n} {t}" for n, t in ((res["bajadas"], "bajadas"), (res["saltadas"], "ya las tenías"), (len(res["errores"]), "con error")) if n]
+        if partes:
+            R.note(" · ".join(partes))
+        for e in res["errores"]:
+            if not e.get("hash"):
+                R.note(e["error"])
+        if res["bajadas"]:
+            om.collection_index()
+        if res["errores"] and not res["bajadas"] and not res["saltadas"]:
+            R.error = "No se pudo bajar ninguna canción"
+        R.phase, R.finished = "Terminado", time.time()
+
+    return enqueue_job("sharing", f"Bajar {len(hashes)} canciones de Sharing", lambda _R: job(),
+                       key=tuple(sorted(hashes)), run=R)
+
+
+def _sharing_sincronizar_job(s, miembro: str):
+    """«Sincronizar con…»: mueve y baja en la cola, con el avance en la fase del trabajo."""
+    plan = s.plan_sincronizar(miembro)
+    if not plan["mover"] and not plan["bajar"]:
+        return {"ok": False, "error": "No hay nada que sincronizar"}
+    if plan["mover"]:
+        from djhub.analyzer import vdj
+        if vdj.database_for(s._root(), (s.raw.get("analyzer") or {}).get("virtualdj_db", "")) and vdj.virtualdj_running():
+            return {"ok": False, "error": "Cierra VirtualDJ antes de sincronizar"}
+    R = pipeline.Run(f"Sincronizar con {plan['miembro']}")
+    R.phase = "Sincronizando"
+
+    def job():
+        parar = threading.Event()
+
+        def vigilar():
+            while not parar.wait(0.5):
+                m, b = s._sincronia, s._bajada
+                if m:
+                    R.phase = f"Moviendo {min(m['hechas'] + 1, m['total'])} de {m['total']}" + (f": {m['actual']}" if m["actual"] else "")
+                elif b:
+                    R.phase = f"Bajando {min(b['hechas'] + 1, b['total'])} de {b['total']}" + (f": {b['actual']}" if b["actual"] else "")
+        threading.Thread(target=vigilar, daemon=True).start()
+        try:
+            res = s.sincronizar(plan["miembro"], log=om.say, plan=plan)
+        finally:
+            parar.set()
+        partes = [f"{n} {t}" for n, t in ((res["movidas"], "movidas"), (res["bajadas"], "bajadas"), (res["saltadas"], "ya las tenías"), (len(res["errores"]), "con error")) if n]
+        if partes:
+            R.note(" · ".join(partes))
+        for e in res["errores"][:10]:
+            R.note(e["error"])
+        if res["movidas"] or res["bajadas"]:
+            om.collection_index()
+        if res["errores"] and not res["movidas"] and not res["bajadas"]:
+            R.error = "No se pudo sincronizar"
+        R.phase, R.finished = "Terminado", time.time()
+
+    return enqueue_job("sharing", f"Sincronizar con {plan['miembro']}", lambda _R: job(),
+                       key=("sincronizar", plan["miembro"]), run=R)
+
+
+def _sharing_ya_configurado(s):
+    if s.configurado:
+        raise ValueError("Ya estás en una biblioteca compartida")
+
+
+def sharing_salir(s):
+    """Desconecta este PC de la biblioteca: detiene el vigilante y la subida y borra la conexión y el estado local.
+    No toca la nube ni la música."""
+    from djhub import config as _hc
+    from djhub.sharing import sync
+    s.detener_vigilante()
+    if s.configurado:
+        s.pausar()
+    fin = time.time() + 15
+    while s._activa and time.time() < fin:               # la canción en curso termina de subir
+        time.sleep(0.05)
+    sync.conn_path().unlink(missing_ok=True)
+    for f in _hc.data_dir().glob("sharing_*.json"):
+        f.unlink(missing_ok=True)
+    sync.reiniciar_instancia()
+    return {"ok": True, "estado": sync.instancia().estado()}
+
+
+def _sharing_arrancar(s):
+    """Tras crear la biblioteca o unirse: relee la conexión y arranca el vigilante."""
+    s.recargar()
+    s.iniciar_vigilante()
+    return {"ok": True, "estado": s.estado()}
+
+
+def sharing_api(method: str, path: str, q: dict, body: dict) -> dict:
+    """Endpoints /api/sharing/*. `q`: query string ya separada (listas de parse_qs); `body`: JSON del POST."""
+    from djhub.sharing import cloudflare, invites, sync
+    s = sync.instancia()
+    name = path[len("/api/sharing"):].strip("/")
+    try:
+        if method == "GET":
+            if name == "":
+                res = None
+                if s.configurado:
+                    try:
+                        res = s.comparar(refrescar=False)
+                    except Exception:                                  # noqa: BLE001 (sin copia de la nube todavía)
+                        res = None
+                return {"ok": True, **s.estado(), "comparar": res}
+            if name == "token_url":
+                return {"ok": True, "url": cloudflare.token_url(), "permisos": list(cloudflare.PERMISOS_LEGIBLES)}
+            if name == "resumen_subida":
+                ex = q.get("excluir", [None])[0]
+                excluir = None if ex is None else [x.strip() for x in ex.split(",") if x.strip()]
+                return {"ok": True, **s.resumen_subida(excluir)}
+            if name == "carpetas":
+                root, inbox = om.C["root"], om.C["inbox"].resolve()
+                return {"ok": True, "carpetas": sorted(
+                    x.name for x in root.iterdir()
+                    if x.is_dir() and not x.name.startswith((".", "_")) and x.resolve() != inbox)}
+            if name == "miembros":
+                return {"ok": True, "miembros": s.miembros(refrescar=True) if s.configurado else []}
+            if name == "organizaciones":
+                return {"ok": True, "organizaciones": s.organizaciones() if s.configurado else []}
+            if name == "sincronizar_plan":
+                s._exigir()
+                miembro = str(q.get("miembro", [""])[0]).strip()
+                if not miembro:
+                    raise ValueError("Elige con quién sincronizar")
+                return {"ok": True, **s.resumen_plan(s.plan_sincronizar(miembro))}
+            if name == "sugerencias":
+                if not s.configurado:
+                    return {"ok": True, "sugerencias": []}
+                return {"ok": True, "sugerencias": s.sugerencias(ruta=q.get("ruta", [None])[0] or None)}
+            return {"ok": False, "error": "No existe esa acción"}
+
+        # ---- POST
+        if name == "comparar":
+            s._exigir()
+            return {"ok": True, **s.comparar(refrescar=True)}
+        if name == "verificar_token":
+            token = str(body.get("token") or "").strip()
+            if not token:
+                raise ValueError("Pega el token de Cloudflare")
+            cf = cloudflare.Cloudflare(token)
+            cf.verify()
+            return {"ok": True, "cuentas": cf.accounts()}
+        if name == "salir":
+            return sharing_salir(s)
+        if name == "crear":
+            _sharing_ya_configurado(s)
+            token, nb, yo = (str(body.get(k) or "").strip() for k in ("token", "nombre_bib", "mi_nombre"))
+            if not token or not nb or not yo:
+                raise ValueError("Faltan el token, el nombre de la biblioteca o tu nombre")
+            sync.crear_biblioteca(token, nb, yo, cuenta=str(body.get("cuenta") or "") or None, log=om.say)
+            return _sharing_arrancar(s)
+        if name == "crear_local":
+            if s.ajustes().get("backend") != "local":
+                return {"ok": False, "error": "No existe esa acción"}
+            _sharing_ya_configurado(s)
+            carpeta, nb, yo = (str(body.get(k) or "").strip() for k in ("carpeta", "nombre_bib", "mi_nombre"))
+            if not carpeta or not nb or not yo:
+                raise ValueError("Faltan la carpeta, el nombre de la biblioteca o tu nombre")
+            sync.crear_biblioteca_local(carpeta, nb, yo)
+            return _sharing_arrancar(s)
+        if name == "decodificar":
+            d = invites.decodificar_codigo(str(body.get("codigo") or ""))
+            return {"ok": True, "nombre_biblioteca": d["nombre_biblioteca"], "rol": d["rol"],
+                    "es_para_mi": bool(d.get("es_para_mi")), "nombre": d.get("nombre") or ""}
+        if name == "unirse":
+            _sharing_ya_configurado(s)
+            invites.unirse(str(body.get("codigo") or ""), str(body.get("mi_nombre") or "").strip() or None)
+            return _sharing_arrancar(s)
+
+        s._exigir()                                      # desde aquí hace falta una biblioteca
+        if name == "primera_subida":
+            if not s.puede_subir():
+                raise PermissionError("Tu rol solo permite escuchar: no puedes subir canciones")
+            excluir = [str(x) for x in (body.get("excluir") or [])]
+            if body.get("modo") == "todo":
+                n = s.encolar_biblioteca(excluir)          # también guarda `excluir` en los ajustes
+            elif body.get("modo") == "nuevo":              # solo lo que se procese de aquí en adelante
+                s.set_ajuste("excluir", excluir)
+                n = 0
+            else:
+                raise ValueError("Elige si subir todo o solo lo nuevo")
+            _sharing_ajuste_en_memoria("excluir", excluir)
+            return {"ok": True, "encoladas": n, "estado": s.estado()}
+        if name == "subida":
+            accion = body.get("accion")
+            if accion == "pausar":
+                s.pausar()
+            elif accion == "reanudar":
+                s.reanudar()
+            elif accion == "reintentar":
+                s.reintentar_errores()
+            else:
+                raise ValueError("Acción de subida desconocida")
+            return {"ok": True, "estado": s.estado()}
+        if name == "subir":
+            rutas = body.get("rutas")
+            if not isinstance(rutas, list) or not rutas:
+                raise ValueError("No elegiste canciones")
+            if not s.puede_subir():
+                raise PermissionError("Tu rol solo permite escuchar: no puedes subir canciones")
+            return {"ok": True, "encoladas": s.encolar_subida([str(r) for r in rutas]), "estado": s.estado()}
+        if name == "bajar":
+            destino = body.get("destino")
+            if destino is not None and not isinstance(destino, str):
+                raise ValueError("Destino no válido")
+            return _sharing_bajar_job(s, _sharing_hashes(body), destino or None)
+        if name == "sincronizar":
+            miembro = body.get("miembro")
+            if not isinstance(miembro, str) or not miembro.strip():
+                raise ValueError("Elige con quién sincronizar")
+            return _sharing_sincronizar_job(s, miembro.strip())
+        if name == "descartar":
+            return {"ok": True, "descartadas": s.descartar(_sharing_hashes(body))}
+        if name == "ajuste":
+            clave, valor = body.get("clave"), body.get("valor")
+            if clave in ("auto_compartir", "auto_bajar", "ver_sugerencias"):
+                if not isinstance(valor, bool):
+                    raise ValueError("Valor no válido")
+            elif clave == "excluir":
+                if not isinstance(valor, list) or not all(isinstance(x, str) for x in valor):
+                    raise ValueError("Valor no válido")
+            else:
+                raise ValueError("Ese ajuste no existe")
+            s.set_ajuste(clave, valor)
+            _sharing_ajuste_en_memoria(clave, valor)
+            return {"ok": True, "estado": s.estado()}
+        if name == "invitar":
+            codigo = s.invitar(str(body.get("rol") or ""), bool(body.get("es_para_mi")),
+                               str(body.get("nombre") or "").strip() or None)
+            return {"ok": True, "codigo": codigo}
+        if name == "rol":
+            return {"ok": True, **s.cambiar_rol(str(body.get("id") or ""), str(body.get("rol") or ""))}
+        if name == "revocar":
+            s.revocar(str(body.get("id") or ""))
+            return {"ok": True}
+        if name == "usar_la_suya":
+            campos = body.get("campos")
+            aplicados = s.usar_la_suya(str(body.get("hash") or ""), str(body.get("autor") or ""),
+                                       campos if isinstance(campos, list) else None)
+            return {"ok": True, "campos": aplicados}
+        return {"ok": False, "error": "No existe esa acción"}
+    except Exception as e:                                             # noqa: BLE001
+        return sharing_error(e)
+
+
+def _sharing_ajuste_en_memoria(clave, valor):
+    """`set_ajuste` escribe en config.json: se refleja en la copia en memoria para que guardar los Ajustes
+    desde la interfaz no pise el cambio con una copia vieja."""
+    if om.C and isinstance(om.C.get("raw"), dict):
+        om.C["raw"].setdefault("sharing", {})[clave] = valor
+
+
+def sharing_subir_ediciones():
+    """Tras editar una canción a mano: sube las ediciones en un hilo, sin bloquear la respuesta."""
+    try:
+        from djhub.sharing import sync
+        s = sync.instancia()
+        if s.configurado and s.puede_subir():
+            threading.Thread(target=lambda: _ignorar(s.subir_ediciones), daemon=True, name="djhub-sharing-ediciones").start()
+    except Exception:                                                  # noqa: BLE001
+        pass
+
+
+def _ignorar(fn):
+    try:
+        fn()
+    except Exception:                                                  # noqa: BLE001 (se reintenta en la próxima revisión)
+        pass
+
+
 # ------------------------------------------------------------------- estado
 def get_state(since=0):
     first = not hubcfg.config_path().exists()
     st = {"first_run": first, "config_ok": A.config_ok, "config_msg": A.config_msg, "doctor": doctor(),
           "busy": A.busy, "run": A.run.snapshot() if A.run else None, "hardware": A.hardware, "vpn": A.vpn,
-          "queue": queue_state(), "queue_busy": A.queue_busy, "jobs": jobs_summary(),
+          "queue": queue_state(), "playlists": playlist_state(), "queue_busy": A.queue_busy, "jobs": jobs_summary(),
           "log": A.log[since:], "log_next": len(A.log), "example": hubcfg.example(), "ytdlp": dict(ytdlp_update.STATE),
           "update": dict(app_update.STATE), "done_seq": A.done_seq, "done_log": list(A.done_log)}
     if A.config_ok:
@@ -443,20 +909,32 @@ def get_state(since=0):
             st["claude_prompt"] = youtube.claude_prompt(yt_left)
         from djhub.core import missing
         st["missing_count"] = len(missing.load())
+        from djhub.core import equivalentes
+        pend = equivalentes.pendientes_equivalentes()
+        st["equiv_count"] = len(pend["por_confirmar"]) + len(pend["bajadas"])
+        st["yt_retry_count"] = len(equivalentes.reintentos())
+        st["vpn_wait_count"] = len(equivalentes.esperan_vpn())
+        try:
+            st["sharing"] = sharing_estado_ligero()
+        except Exception:  # noqa: BLE001 (Sharing nunca debe tumbar el estado)
+            st["sharing"] = None
         st.update(config=om.C["raw"], last_count=len(A.last_paths), review=review,
                   inbox_count=len(om.audio_files(om.C["inbox"])), counts=om.count_collection() if not A.busy else {},
                   music_root=str(om.C["root"]), folder_options=om.folder_options(),
                   all_folders=sorted(x.name for x in om.C["root"].iterdir() if x.is_dir() and not x.name.startswith((".", "_"))
                                      and x.resolve() != om.C["inbox"].resolve()),
-                  excluded=om.C["cfg"].get("exclude", []))
+                  excluded=om.C["cfg"].get("exclude", []), dj=dj_state(om.C["raw"], om.C["root"]))
     return st
 
 
 def save_config(raw):
-    if not isinstance(raw, dict) or not raw.get("music_root"):
-        return {"ok": False, "error": "Falta la carpeta de música"}
+    """Guarda la config. Acepta un cambio parcial (p. ej. solo `export`): se junta con la guardada."""
+    if not isinstance(raw, dict):
+        return {"ok": False, "error": "Config inválida"}
     base = hubcfg.load_raw(None) or hubcfg.example()
     merged = {**base, **raw}
+    if not merged.get("music_root"):
+        return {"ok": False, "error": "Falta la carpeta de música"}
     root = Path(merged["music_root"]).expanduser()
     try:
         root.mkdir(parents=True, exist_ok=True)
@@ -512,7 +990,8 @@ def share_job(kind: str, body: dict):
             open_path(out.parent)
         else:
             res = exporters.import_pack(raw, Path(body["path"]), log=om.say)
-            R.note(f"Importadas {res['importadas']}, ya estaban {res['ya_estaban']}, sin archivo {res['sin_archivo']}")
+            partes = [f"{n} {t}" for n, t in ((res["importadas"], "importadas"), (res["ya_estaban"], "ya estaban"), (res["sin_archivo"], "sin archivo")) if n]
+            R.note(" · ".join(partes) or "Nada que importar")
             exporters.after_import(raw, log=om.say)
             om.collection_index()
         R.phase, R.finished = "Terminado", time.time()
@@ -520,7 +999,8 @@ def share_job(kind: str, body: dict):
     return start(R, job)
 
 
-def pick_file(initial=""):
+def pick_file(initial="", title="Elige el paquete", filetypes=None):
+    """Diálogo nativo para elegir un archivo (tkinter). filetypes: [[nombre, patrón], ...]. None si no hay entorno gráfico."""
     try:
         import tkinter
         from tkinter import filedialog
@@ -529,12 +1009,50 @@ def pick_file(initial=""):
     root = tkinter.Tk()
     root.withdraw()
     root.attributes("-topmost", True)
+    tipos = [tuple(t) for t in (filetypes or []) if isinstance(t, (list, tuple)) and len(t) == 2]         or [("Paquete de DJ hub", "*.zip")]
     try:
-        path = filedialog.askopenfilename(initialdir=initial or None, title="Elige el paquete",
-                                          filetypes=[("Paquete de DJ hub", "*.zip"), ("Todos", "*.*")])
+        initial = str(initial or "")
+        if initial and not os.path.isdir(initial):
+            initial = os.path.dirname(initial)
+        path = filedialog.askopenfilename(initialdir=initial if initial and os.path.isdir(initial) else None,
+                                          title=str(title or "Elige el archivo"), filetypes=tipos + [("Todos", "*.*")])
     finally:
         root.destroy()
     return path or ""
+
+
+def dj_check(target, ruta="", music_root=None, raw=None):
+    """Estado del programa DJ elegido: {target, ruta, estado}. estado: detectado | no_encontrado | sin_configurar | invalido.
+    VirtualDJ: busca su database.xml (la configurada, la del disco de la música o la de Documentos).
+    rekordbox no se detecta: la ruta (o <música>/_config/rekordbox.xml) vale si existe la carpeta de música."""
+    from djhub.analyzer import vdj
+    ruta = str(ruta or "").strip()
+    if target == "virtualdj":
+        found = vdj.database_for(music_root or "", ruta) if music_root else (ruta if ruta and os.path.exists(ruta) else "")
+        if found:
+            try:
+                with open(found, "rb") as f:
+                    if b"VirtualDJ_Database" not in f.read(4096):
+                        return {"target": target, "ruta": found, "estado": "invalido"}
+            except OSError:
+                return {"target": target, "ruta": found, "estado": "no_encontrado"}
+            return {"target": target, "ruta": found, "estado": "detectado"}
+        return {"target": target, "ruta": ruta, "estado": "no_encontrado" if ruta else "sin_configurar"}
+    if target == "rekordbox":
+        if not ruta and music_root:
+            ruta = str(Path(music_root) / "_config" / "rekordbox.xml")
+        ok = bool(music_root) and Path(music_root).is_dir()
+        return {"target": target, "ruta": ruta, "estado": "detectado" if ok and ruta else "sin_configurar"}
+    return {"target": "ninguno", "ruta": "", "estado": "sin_configurar"}
+
+
+def dj_state(raw, root):
+    """dj_check según la config guardada (misma regla de «target» que la interfaz)."""
+    exp = (raw or {}).get("export") or {}
+    an = (raw or {}).get("analyzer") or {}
+    target = exp.get("target") or ("virtualdj" if an.get("virtualdj_db") else "ninguno")
+    ruta = exp.get("rekordbox_xml", "") if target == "rekordbox" else an.get("virtualdj_db", "")
+    return dj_check(target, ruta, root)
 
 
 def pick_folder(initial=""):
@@ -671,7 +1189,7 @@ class H(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "max-age=86400")
+            self.send_header("Cache-Control", "no-cache" if path.endswith(".css") else "max-age=86400")
             self.end_headers()
             with contextlib.suppress(ConnectionError, OSError):
                 self.wfile.write(data)
@@ -715,6 +1233,12 @@ class H(BaseHTTPRequestHandler):
             items = missing.load()
             return self._json({"items": items, "claude_prompt": missing.claude_prompt([i["id"] for i in items if not i.get("pick")]),
                                "txt": missing.playlists_text()})
+        if path == "/api/equivalentes" and A.config_ok:
+            from djhub.core import equivalentes
+            return self._json(equivalentes.pendientes_equivalentes())
+        if (path == "/api/sharing" or path.startswith("/api/sharing/")) and A.config_ok:
+            from urllib.parse import parse_qs, urlsplit
+            return self._json(sharing_api("GET", path, parse_qs(urlsplit(self.path).query, keep_blank_values=True), {}))
         if path == "/api/library/styles" and A.config_ok:
             from djhub.core import catalog
             return self._json({"styles": catalog.known_styles(), "tags": catalog.known_tags()})
@@ -777,6 +1301,8 @@ class H(BaseHTTPRequestHandler):
             return self._json({"ok": path is not None, "path": path or ""})
         if not A.config_ok:
             return self._json({"ok": False, "error": "Primero completa la configuración"})
+        if p.startswith("/api/sharing/"):
+            return self._json(sharing_api("POST", p, {}, body if isinstance(body, dict) else {}))
         if p == "/api/run":
             steps = {k: bool(v) for k, v in (body.get("steps") or {}).items() if k in pipeline.STEPS}
             return self._json(start_run(body.get("source", ""), bool(body.get("force")), steps, body.get("dest") or ""))
@@ -806,6 +1332,26 @@ class H(BaseHTTPRequestHandler):
             return self._json(retry(body))
         if p.startswith("/api/missing/"):
             return self._json(missing_action(p.rsplit("/", 1)[1], body))
+        if p == "/api/youtube/reintentar":
+            steps = {k: bool(v) for k, v in (body.get("steps") or {}).items() if k in pipeline.STEPS}
+            return self._json(enqueue_job("reintentar", "Reintentar en YouTube",
+                                          lambda R: pipeline.reintentar_youtube(R, steps), key="yt"))
+        if p == "/api/vpn/reintentar":
+            steps = {k: bool(v) for k, v in (body.get("steps") or {}).items() if k in pipeline.STEPS}
+            return self._json(enqueue_job("reintentar", "Reintentar en SoundCloud",
+                                          lambda R: pipeline.reintentar_soundcloud(R, steps), key="vpn"))
+        if p == "/api/vpn/youtube":
+            steps = {k: bool(v) for k, v in (body.get("steps") or {}).items() if k in pipeline.STEPS}
+            return self._json(enqueue_job("reintentar", "Buscar en YouTube",
+                                          lambda R: pipeline.buscar_en_youtube_vpn(R, steps), key="yt"))
+        if p == "/api/vpn/a_faltantes":
+            from djhub.core import equivalentes
+            return self._json({"ok": True, "n": equivalentes.esperan_vpn_a_faltantes()})
+        if p == "/api/youtube/a_faltantes":
+            from djhub.core import equivalentes
+            return self._json({"ok": True, "n": equivalentes.reintentos_a_faltantes()})
+        if p.startswith("/api/equivalentes/"):
+            return self._json(equivalentes_action(p.rsplit("/", 1)[1], body))
         if p == "/api/queue/clear":
             return self._json(clear_queue(body))
         if p == "/api/library/dismiss":
@@ -827,6 +1373,7 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "error": "Espera a que termine el proceso en curso"})
             res = catalog.undo(body.get("moved") or {})
             om.collection_index()
+            _vdj_movidas(res, res.get("moved") or {})
             return self._json(res)
         if p in ("/api/library/edit", "/api/library/bulk"):
             from djhub.core import catalog
@@ -835,11 +1382,15 @@ class H(BaseHTTPRequestHandler):
             try:
                 if p.endswith("edit"):
                     res = catalog.edit(body.get("path", ""), body.get("changes") or {})
+                    movidas = {body.get("path", ""): res["path"]} if res.get("ok") and res.get("path") else {}
                 else:
                     res = catalog.bulk_edit(body.get("paths") or [], body.get("changes") or {})
+                    movidas = res.get("moved") or {}
             except (ValueError, TypeError) as e:
                 return self._json({"ok": False, "error": f"Valor inválido: {e}"})
             om.collection_index()
+            _vdj_movidas(res, movidas)
+            sharing_subir_ediciones()
             return self._json(res)
         if p == "/api/library/process":
             return self._json(start_library(body))
@@ -855,8 +1406,10 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "error": "Elige el archivo .zip del paquete"})
             return self._json(share_job("importar", body))
         if p == "/api/pickfile":
-            path = pick_file(body.get("initial", ""))
+            path = pick_file(body.get("initial", ""), body.get("title") or "Elige el paquete", body.get("filetypes"))
             return self._json({"ok": path is not None, "path": path or ""})
+        if p == "/api/djcheck":
+            return self._json({"ok": True, **dj_check(body.get("target", ""), body.get("ruta", ""), body.get("music_root") or None)})
         if p == "/api/genres/create":
             name = om.safe_name((body.get("name") or "").strip())
             if not name or name.startswith((".", "_")):
@@ -878,34 +1431,364 @@ class H(BaseHTTPRequestHandler):
         self._send(404, "not found", "text/plain")
 
 
-def _find_app_browser():
-    """Edge o Chrome para abrir DJ hub en su propia ventana (modo app, sin pestañas ni barra)."""
-    if os.name != "nt":
-        return shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("microsoft-edge")
-    for base in (os.environ.get("PROGRAMFILES(X86)"), os.environ.get("PROGRAMFILES"), os.environ.get("LOCALAPPDATA")):
-        for rel in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
-            if base and Path(base, rel).is_file():
-                return str(Path(base, rel))
-    return None
+# ------------------------------------------------------------------ ventana propia (pywebview, sin marco)
+WIN_MIN = (1040, 700)          # tamaño mínimo (px lógicos)
+WIN_DEFAULT = (1400, 900)
+_TITLEBAR_STRIP = 40           # alto de la franja de la barra que tiene que quedar visible para poder arrastrar la ventana
+_U32 = None
+_EDGES = ("n", "s", "e", "w", "ne", "nw", "se", "sw")
 
 
-def open_ui(url: str, app: bool):
-    exe = _find_app_browser() if app else None
-    if exe:
-        prof = hubcfg.data_dir() / "ventana"                     # perfil propio: recuerda tamaño y posición
+def ventana_valida(estado, monitores, minimo=WIN_MIN):
+    """Valida el tamaño y la posición guardados contra los monitores actuales (función pura, en píxeles físicos).
+
+    estado: {"x","y","w","h","max"}; monitores: lista de (x, y, ancho, alto) del área de trabajo, el primero es el principal.
+    Devuelve {"x","y","w","h","max"} con el tamaño mínimo respetado y sin salirse del monitor; x e y quedan en None
+    (centrar) si la barra de título no se vería en ningún monitor. None si el estado no sirve."""
+    try:
+        w, h = int(estado["w"]), int(estado["h"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    mx = bool(estado.get("max"))
+    w, h = max(w, minimo[0]), max(h, minimo[1])
+    if not monitores:
+        return {"x": None, "y": None, "w": w, "h": h, "max": mx}
+    try:
+        x, y = int(estado["x"]), int(estado["y"])
+    except (KeyError, TypeError, ValueError):
+        x = y = None
+    if x is not None:
+        for (mx0, my0, mw, mh) in monitores:
+            ancho = min(x + w, mx0 + mw) - max(x, mx0)                       # parte de la barra que cae dentro del monitor
+            alto = min(y + _TITLEBAR_STRIP, my0 + mh) - max(y, my0)
+            if ancho >= 120 and alto >= _TITLEBAR_STRIP - 10:
+                return {"x": x, "y": y, "w": min(w, max(mw, minimo[0])), "h": min(h, max(mh, minimo[1])), "max": mx}
+    _, _, pw, ph = monitores[0]
+    return {"x": None, "y": None, "w": min(w, max(pw, minimo[0])), "h": min(h, max(ph, minimo[1])), "max": mx}
+
+
+def _ventana_json() -> Path:
+    return hubcfg.data_dir() / "ventana.json"
+
+
+def _leer_ventana():
+    try:
+        return json.loads(_ventana_json().read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _win32():
+    """user32 propio (con las firmas que usamos): no se tocan las de ctypes.windll.user32, que usa pywebview."""
+    import ctypes
+    from ctypes import wintypes
+    global _U32
+    if _U32 is not None:
+        return _U32
+    u = ctypes.WinDLL("user32")
+    u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    u.IsZoomed.argtypes = [wintypes.HWND]
+    u.IsIconic.argtypes = [wintypes.HWND]
+    u.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+    u.GetWindowPlacement.argtypes = [wintypes.HWND, ctypes.c_void_p]
+    u.GetDpiForWindow.argtypes = [wintypes.HWND]
+    u.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    u.SendMessageW.restype = ctypes.c_ssize_t
+    _U32 = u
+    return u
+
+
+def _monitores_trabajo():
+    """Áreas de trabajo de los monitores (x, y, ancho, alto) en píxeles físicos; el principal primero."""
+    import ctypes
+    from ctypes import wintypes
+
+    class MONITORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+    u = ctypes.windll.user32
+    out = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HANDLE, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+    def cb(hmon, _hdc, _rect, _lp):
+        mi = MONITORINFO()
+        mi.cbSize = ctypes.sizeof(MONITORINFO)
+        if u.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+            r = mi.rcWork
+            out.append((bool(mi.dwFlags & 1), (r.left, r.top, r.right - r.left, r.bottom - r.top)))
+        return True
+    u.EnumDisplayMonitors(None, None, cb, 0)
+    out.sort(key=lambda t: not t[0])         # el principal (MONITORINFOF_PRIMARY) primero
+    return [r for _, r in out]
+
+
+def _hwnd_ventana(win=None):
+    try:
+        if win is not None and getattr(win, "native", None) is not None:
+            return int(win.native.Handle.ToInt64())
+    except Exception:
+        pass
+    return _find_window()
+
+
+def _estado_ventana(hwnd):
+    """{"x","y","w","h","max"} en píxeles físicos. Maximizada o minimizada: el rectángulo normal que Windows recuerda."""
+    import ctypes
+    from ctypes import wintypes
+
+    class WINDOWPLACEMENT(ctypes.Structure):
+        _fields_ = [("length", wintypes.UINT), ("flags", wintypes.UINT), ("showCmd", wintypes.UINT), ("ptMin", wintypes.POINT),
+                    ("ptMax", wintypes.POINT), ("rcNormal", wintypes.RECT)]
+    u = _win32()
+    zoomed = bool(u.IsZoomed(hwnd))
+    r = wintypes.RECT()
+    if zoomed or u.IsIconic(hwnd):
+        wp = WINDOWPLACEMENT()
+        wp.length = ctypes.sizeof(WINDOWPLACEMENT)
+        u.GetWindowPlacement(hwnd, ctypes.byref(wp))
+        r = wp.rcNormal
+    else:
+        u.GetWindowRect(hwnd, ctypes.byref(r))
+    return {"x": r.left, "y": r.top, "w": r.right - r.left, "h": r.bottom - r.top, "max": zoomed}
+
+
+def _guardar_ventana(hwnd):
+    try:
+        _ventana_json().write_text(json.dumps(_estado_ventana(hwnd)), "utf-8")
+    except Exception as e:  # noqa
+        notify.dlog(f"ventana: no pude guardar el tamaño {e!r}")
+
+
+def _esquinas_redondas(hwnd):
+    """Windows 11: esquinas redondeadas del sistema (DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND). Sin efecto en Windows 10."""
+    import ctypes
+    v = ctypes.c_int(2)
+    return ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 33, ctypes.byref(v), 4)
+
+
+def _limitar_maximizada(win, hwnd):
+    """Una ventana sin marco maximizada tapa la barra de tareas: se limita al área de trabajo del monitor donde está."""
+    from System import IntPtr
+    from System.Drawing import Rectangle
+    from System.Windows.Forms import Screen
+    scr = Screen.FromHandle(IntPtr(hwnd))
+    wa, b = scr.WorkingArea, scr.Bounds
+    win.native.MaximizedBounds = Rectangle(wa.X - b.X, wa.Y - b.Y, wa.Width, wa.Height)
+
+
+class VentanaApi:
+    """Lo que la página puede pedirle a la ventana (window.pywebview.api.*). Los atributos con guion bajo no se exponen."""
+
+    def __init__(self):
+        self._win = None
+        self._forzar = threading.Event()      # «Cerrar igual»: el evento de cierre ya no se cancela
+        self._rz = None
+
+    def _h(self):
+        return _hwnd_ventana(self._win)
+
+    def minimizar(self):
+        self._win.minimize()
+
+    def maximizada(self):
+        h = self._h()
+        return bool(h and _win32().IsZoomed(h))
+
+    def maximizar_restaurar(self):
+        era = self.maximizada()
+        if era:
+            self._win.restore()
+        else:
+            try:
+                _limitar_maximizada(self._win, self._h())
+            except Exception as e:  # noqa
+                notify.dlog(f"ventana: límite al maximizar {e!r}")
+            self._win.maximize()
+        return not era                         # estado nuevo (maximizada o no)
+
+    def arrastrar(self):
+        """Arrastre nativo de la barra de título (restaura si está maximizada, Aero Snap): hace como si el clic cayera en la barra de título.
+        Se ejecuta en el hilo de la interfaz de la ventana y no se lanza hasta que el mouse se suelta. Nunca lanza."""
         try:
-            subprocess.Popen([exe, f"--app={url}?app=1", f"--user-data-dir={prof}", "--window-size=1400,900", "--no-first-run"],
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            if sys.platform.startswith("win"):
-                threading.Thread(target=_fix_taskbar_icon, daemon=True).start()
+            h = self._h()
+            if not h:
+                return False
+            u = _win32()
+
+            def mover():
+                u.ReleaseCapture()
+                u.SendMessageW(h, 0x00A1, 2, 0)          # WM_NCLBUTTONDOWN, HTCAPTION
+            form = getattr(self._win, "native", None)
+            if form is not None and hasattr(form, "Invoke"):
+                from System import Action
+                form.Invoke(Action(mover))
+            else:
+                mover()
+            return True
+        except Exception as e:  # noqa
+            notify.dlog(f"ventana: arrastrar {e!r}")
+            return False
+
+    def leer_portapapeles(self):
+        """Texto del portapapeles de Windows ("" si no hay texto o falla). Nunca lanza."""
+        try:
+            import ctypes
+            from ctypes import wintypes
+            u, k = ctypes.windll.user32, ctypes.windll.kernel32
+            u.OpenClipboard.argtypes = [wintypes.HWND]
+            u.OpenClipboard.restype = wintypes.BOOL
+            u.GetClipboardData.argtypes = [wintypes.UINT]
+            u.GetClipboardData.restype = wintypes.HANDLE
+            k.GlobalLock.argtypes = [wintypes.HGLOBAL]
+            k.GlobalLock.restype = ctypes.c_void_p
+            k.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+            if not u.OpenClipboard(None):
+                return ""
+            try:
+                h = u.GetClipboardData(13)             # CF_UNICODETEXT
+                if not h:
+                    return ""
+                p = k.GlobalLock(h)
+                if not p:
+                    return ""
+                try:
+                    return ctypes.wstring_at(p) or ""
+                finally:
+                    k.GlobalUnlock(h)
+            finally:
+                u.CloseClipboard()
+        except Exception as e:  # noqa
+            notify.dlog(f"ventana: portapapeles {e!r}")
+            return ""
+
+    def cerrar(self):
+        self._win.destroy()                    # pasa por _al_cerrar: si hay trabajo, pregunta en la interfaz
+
+    def cerrar_igual(self):
+        self._forzar.set()
+        self._win.destroy()
+
+    # redimensionar por los bordes: se lee el cursor aquí (píxeles físicos) para no mezclar escalas de pantalla
+    def resize_start(self, edge):
+        import ctypes
+        from ctypes import wintypes
+        h = self._h()
+        u = _win32()
+        if not h or edge not in _EDGES or u.IsZoomed(h):
+            self._rz = None
+            return False
+        r, p = wintypes.RECT(), wintypes.POINT()
+        u.GetWindowRect(h, ctypes.byref(r))
+        u.GetCursorPos(ctypes.byref(p))
+        dpi = u.GetDpiForWindow(h) or 96
+        self._rz = (edge, p.x, p.y, (r.left, r.top, r.right, r.bottom), dpi / 96)
+        return True
+
+    def resize_step(self):
+        import ctypes
+        from ctypes import wintypes
+        if not self._rz:
+            return False
+        edge, cx, cy, (l, t, r, b), scale = self._rz
+        p = wintypes.POINT()
+        u = _win32()
+        u.GetCursorPos(ctypes.byref(p))
+        dx, dy = p.x - cx, p.y - cy
+        mw, mh = int(WIN_MIN[0] * scale), int(WIN_MIN[1] * scale)
+        if "e" in edge:
+            r = max(r + dx, l + mw)
+        if "w" in edge:
+            l = min(l + dx, r - mw)
+        if "s" in edge:
+            b = max(b + dy, t + mh)
+        if "n" in edge:
+            t = min(t + dy, b - mh)
+        u.SetWindowPos(self._h(), None, l, t, r - l, b - t, 0x0004 | 0x0010)     # SWP_NOZORDER | SWP_NOACTIVATE
+        return True
+
+    def resize_end(self):
+        self._rz = None
+        return True
+
+
+def run_window(url: str) -> bool:
+    """Abre DJ hub en una ventana propia (pywebview/WebView2, sin marco) y espera a que se cierre.
+
+    Tiene que llamarse desde el hilo principal. Devuelve False si no se pudo abrir (falta pywebview o WebView2):
+    entonces quien llama abre el navegador. Al cerrarse la ventana, la app se apaga."""
+    try:
+        import webview
+    except Exception as e:  # noqa
+        notify.dlog(f"ventana: pywebview no está disponible {e!r}")
+        return False
+    api = VentanaApi()
+    win_os = sys.platform.startswith("win")
+    estado = _leer_ventana() if win_os else None
+    win = webview.create_window("DJ hub", url, js_api=api, width=WIN_DEFAULT[0], height=WIN_DEFAULT[1], min_size=WIN_MIN,
+                                frameless=True, easy_drag=False, text_select=True, draggable=True, background_color="#0D0D1F")
+    api._win = win
+
+    def al_cerrar():
+        if api._forzar.is_set() or not A.busy:
+            if win_os and (h := api._h()):
+                _guardar_ventana(h)
+            return True
+        def preguntar():                       # evaluate_js bloquea: no desde el hilo de la ventana
+            try:
+                ok = win.evaluate_js("window.preguntarCerrar ? (window.preguntarCerrar(), true) : false")
+            except Exception:
+                ok = False
+            if ok is not True:                 # la interfaz no respondió: no dejar la ventana imposible de cerrar
+                api.cerrar_igual()
+        threading.Thread(target=preguntar, daemon=True).start()
+        return False
+
+    def al_mostrar():
+        if not win_os:
             return
-        except OSError:
-            pass
-    webbrowser.open(url)
+        try:
+            h = api._h()
+            if not h:
+                return
+            u = _win32()
+            scale = (u.GetDpiForWindow(h) or 96) / 96
+            est = ventana_valida(estado, _monitores_trabajo(), (int(WIN_MIN[0] * scale), int(WIN_MIN[1] * scale))) if estado else None
+            if est:
+                x, y = est["x"], est["y"]
+                if x is None:                  # sin posición válida: centrar en el monitor principal
+                    mon = (_monitores_trabajo() or [(0, 0, est["w"], est["h"])])[0]
+                    x, y = mon[0] + (mon[2] - est["w"]) // 2, mon[1] + (mon[3] - est["h"]) // 2
+                u.SetWindowPos(h, None, x, y, est["w"], est["h"], 0x0004 | 0x0010)
+                if est["max"]:
+                    _limitar_maximizada(win, h)
+                    win.maximize()
+            try:
+                _limitar_maximizada(win, h)          # también para Win+↑ y el ajuste a los bordes
+            except Exception as e:  # noqa
+                notify.dlog(f"ventana: límite al maximizar {e!r}")
+            try:
+                notify.dlog(f"ventana: esquinas DWM hr={_esquinas_redondas(h)}")
+            except Exception as e:  # noqa
+                notify.dlog(f"ventana: esquinas DWM error {e!r}")
+        except Exception as e:  # noqa
+            notify.dlog(f"ventana: restaurar tamaño {e!r}")
+
+    win.events.closing += al_cerrar
+    win.events.shown += al_mostrar
+    if win_os:
+        threading.Thread(target=_fix_taskbar_icon, daemon=True).start()
+    ico = STATIC / "images.ico"
+    try:
+        webview.start(icon=str(ico) if ico.is_file() else None, private_mode=False, storage_path=str(hubcfg.data_dir() / "webview2"))
+    except Exception as e:  # noqa
+        notify.dlog(f"ventana: no se pudo abrir {e!r}")
+        return False
+    return True
 
 
 _ICONS = {"/favicon.ico": ("images.ico", "image/x-icon"), "/icon-192.png": ("icon-192.png", "image/png"),
-          "/icon-512.png": ("icon-512.png", "image/png"), "/manifest.json": ("", "application/manifest+json")}
+          "/icon-512.png": ("icon-512.png", "image/png"), "/manifest.json": ("", "application/manifest+json"),
+          "/tokens.css": ("tokens.css", "text/css; charset=utf-8")}
 _MANIFEST = {"name": "DJ hub", "short_name": "DJ hub", "display": "standalone", "background_color": "#0D0D1F",
              "theme_color": "#0D0D1F", "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
                                                  {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
@@ -985,7 +1868,7 @@ def _set_app_id(hwnd, app_id="DJhub.App"):
 
 
 def _set_window_icon(hwnd, ico: str):
-    """Edge/Chrome en modo app usan el favicon (pixelado en la barra de tareas): pone images.ico en grande y pequeño."""
+    """Pone images.ico como icono de la ventana (grande y pequeño) para que la barra de tareas lo muestre nítido."""
     import ctypes
     user32 = ctypes.windll.user32
     user32.LoadImageW.restype = ctypes.c_void_p
@@ -1001,7 +1884,7 @@ def _set_window_icon(hwnd, ico: str):
 
 
 def _fix_taskbar_icon():
-    """Hilo: espera la ventana de DJ hub (hasta ~20 s) y le pone el icono bueno; lo repite porque Edge lo pisa al cargar el favicon."""
+    """Hilo: espera la ventana de DJ hub (hasta ~20 s), le pone el AppUserModelID del acceso directo y el icono bueno (un reintento por si WebView2 lo pisa al cargar)."""
     if not sys.platform.startswith("win"):
         return
     try:
@@ -1018,7 +1901,7 @@ def _fix_taskbar_icon():
             notify.dlog(f"icono ventana: AUMID hr={_set_app_id(hwnd)}")
         except Exception as e:
             notify.dlog(f"icono ventana: AUMID error {e!r}")
-        for i in range(4):
+        for i in range(2):
             try:
                 notify.dlog(f"icono ventana: intento {i + 1} manijas={_set_window_icon(hwnd, ico)}")
             except Exception as e:
@@ -1053,14 +1936,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="djhub")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-open", action="store_true")
-    ap.add_argument("--app", action="store_true", help="abrir en ventana propia (Edge/Chrome en modo app)")
-    ap.add_argument("--auto-cerrar", action="store_true", help="cerrar el servidor cuando se cierra la ventana y no hay nada procesándose")
+    ap.add_argument("--app", action="store_true", help="abrir en ventana propia (pywebview, sin marco)")
+    ap.add_argument("--auto-cerrar", action="store_true", help="solo si se abre en el navegador: cerrar el servidor cuando se cierra la pestaña y no hay nada procesándose (con la ventana propia, cerrarla ya apaga la app)")
+    ap.add_argument("--solo-servidor", action="store_true", help="desarrollo: servidor sin ventana ni navegador; imprime la URL y el token")
     args = ap.parse_args(argv)
     if sys.executable.lower().endswith("pythonw.exe"):
         _hide_consoles()
     if _running_instance(args.port):                 # ya está abierto: traer su ventana al frente
-        if not args.no_open and not (args.app and _focus_window()):
-            open_ui(f"http://127.0.0.1:{args.port}/", args.app)
+        if not args.no_open and not args.solo_servidor and not (args.app and _focus_window()):
+            webbrowser.open(f"http://127.0.0.1:{args.port}/")
         return 0
     if hubcfg.config_path().exists():
         reload_config()
@@ -1091,15 +1975,38 @@ def main(argv=None):
     if not os.environ.get("DJHUB_YTDLP"):
         threading.Thread(target=ytdlp_update.watch, daemon=True).start()
     if sys.platform.startswith("win"):
+        threading.Thread(target=_vdj_vigilar, daemon=True).start()
         threading.Thread(target=notify.setup, args=(Path(__file__).resolve().parent.parent.parent, Path(__file__).parent / "static" / "images.ico"), daemon=True).start()
     if not os.environ.get("DJHUB_NOUPDATE"):
         threading.Thread(target=app_update.watch, daemon=True).start()
+    if A.config_ok:                              # Sharing: sigue la subida donde quedó y vigila la nube
+        try:
+            from djhub.sharing import sync
+            _s = sync.instancia()
+            if _s.configurado:
+                _s.retomar()
+                _s.iniciar_vigilante()
+        except Exception as e:  # noqa: BLE001
+            print(f"! Sharing no arrancó: {e}")
     d = doctor()
     if not d["ok"]:
         print(f"! Faltan herramientas: {', '.join(d['missing'])}. {d['help']}")
-    if not args.no_open:
-        open_ui(url, args.app)
-    if args.auto_cerrar:
+    if args.solo_servidor:
+        print(f"Token de sesión: {TOKEN}   (la página lo trae incrustado; para curl: cabecera X-Token)")
+    window = args.app and not args.no_open and not args.solo_servidor
+    if window:                                   # ventana propia: el servidor en un hilo y la ventana en el principal
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            if run_window(url):
+                notify.dlog("ventana cerrada: apagando")
+                os._exit(0)                      # cerrar la ventana apaga la app (con trabajo en curso, la interfaz ya preguntó)
+        except KeyboardInterrupt:
+            os._exit(0)
+        print("! No pude abrir la ventana propia (¿falta WebView2?). Abro el navegador.")
+        webbrowser.open(url)
+    elif not args.no_open and not args.solo_servidor:
+        webbrowser.open(url)
+    if args.auto_cerrar and not args.solo_servidor:      # respaldo en el navegador: sin ventana que cerrar, se apaga al dejar de recibir latidos
         def idle_exit():
             A.last_seen = time.time()
             while True:
@@ -1109,6 +2016,9 @@ def main(argv=None):
                     os._exit(0)
         threading.Thread(target=idle_exit, daemon=True).start()
     try:
+        if window:
+            while True:                          # el servidor ya corre en su hilo
+                time.sleep(3600)
         srv.serve_forever()
     except KeyboardInterrupt:
         pass

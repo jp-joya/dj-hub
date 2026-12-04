@@ -38,7 +38,7 @@ def main(argv):
     for sc in scs:
         P = youtube.parse_sc(sc)
         recorded = {q: youtube.ytsearch(q, 8) for q in youtube.queries(P)}
-        r = youtube.search(sc, False, searcher=lambda q, n: recorded.get(q, []))
+        r = youtube.search(sc, searcher=lambda q, n: recorded.get(q, []))
         print(f"{sc['title']}: {r['level']} -> {r['pick']}")
         for c in r["cands"][:3]:
             print(f"    {c['score']:>5}  {c['titulo']}  [{c['canal']}]  {c['dur']}s")

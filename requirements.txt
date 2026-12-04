@@ -12,3 +12,6 @@ transformers>=4.41,<5
 # (setup.bat lo hace solo). gpu.bat queda como alternativa manual en Windows.
 # Leer la tonalidad de rekordbox (opcional)
 pyrekordbox>=0.5
+ytmusicapi
+boto3
+pywebview

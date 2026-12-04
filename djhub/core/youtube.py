@@ -18,22 +18,30 @@ from __future__ import annotations
 import difflib
 import json
 import re
+import threading
+import time
 import unicodedata
 
 from djhub.core import organizer as om
 
 FOLD = str.maketrans({"ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ß": "ss", "đ": "d",
                       "ł": "l", "Ł": "L", "þ": "th", "$": "s", "’": "'", "‘": "'"})
-ARTIST_SEP = re.compile(r"\s*(?:,|;|&|\+|/|\bfeat\.?|\bft\.?|\bfeaturing\b|\bx\b|\bvs\.?|\band\b|\bwith\b|\by\b)\s*", re.I)
+ARTIST_SEP = re.compile(r"\s*(?:,|，|、|;|&|＆|\+|/|\bfeat\.?|\bft\.?|\bfeaturing\b|\bx\b|\bvs\.?|\band\b|\bwith\b|\by\b)\s*", re.I)
 BRACKETS = re.compile(r"[\(\[\{]([^)\]\}]*)[\)\]\}]")
 # palabras que cambian la versión: si YouTube las tiene y SoundCloud no, es otra canción
 HARD_VERSION = {"remix", "rmx", "bootleg", "vip", "flip", "rework", "refix", "mashup", "cover", "live", "acoustic",
                 "instrumental", "acapella", "remake", "sped", "slowed", "nightcore", "reverb", "karaoke", "8d"}
 # palabras de versión "blandas": su ausencia no descarta (Extended vs Radio = otra duración)
 SOFT_VERSION = {"extended", "radio", "original", "club", "mix", "edit", "version", "remaster", "remastered", "dub"}
-NOISE = {"official", "audio", "video", "music", "hd", "hq", "lyrics", "lyric", "free", "download", "dl", "premiere",
+NOISE = {"official", "audio", "video", "hd", "hq", "lyrics", "lyric", "free", "download", "dl", "premiere",
          "out", "now", "visualizer", "clip", "videoclip", "full", "track", "new", "exclusive", "4k"}
+# "music" no es ruido: puede ser parte del título ("Music Is The Answer"); "(Official Music Video)" ya lo
+# quita clean_junk entre paréntesis.
 BLOCK = ["full album", "dj set", "podcast", "1 hour", "live at", "tutorial", "reaction", "bass boosted", "8d audio"]
+
+
+class SearchError(Exception):
+    """La búsqueda no se pudo hacer (red, yt-dlp o YouTube Music fallaron). No es lo mismo que «no existe»."""
 
 
 def fold(s: str) -> str:
@@ -92,9 +100,10 @@ def _fuzzy_has(seq: list[str], hay: set[str]) -> bool:
     return bool(seq) and all(any(_close(w, h) for h in hay) for w in seq)
 
 
-def evaluate(P: dict, c: dict, rank: int = 0, tol: float = 3, relax: int = 0):
+def evaluate(P: dict, c: dict, rank: int = 0, tol: float = 3, relax: int = 0, max_len: float = 0):
     """Puntúa un resultado de YouTube. -> (resultado | None, motivo del descarte).
-    relax 0 = estricto, 1 = la versión y el artista pesan menos, 2 = abierto (palabras parecidas)."""
+    relax 0 = estricto, 1 = la versión y el artista pesan menos, 2 = abierto (palabras parecidas).
+    max_len: sin duración de SoundCloud, lo que dura más que esto (s) es «largo»: resta y no baja solo."""
     raw = c.get("title") or ""
     low = fold(raw)
     if any(b in low for b in BLOCK):
@@ -121,7 +130,7 @@ def evaluate(P: dict, c: dict, rank: int = 0, tol: float = 3, relax: int = 0):
     strong_ok = any(has(a, all_w) for a in P["strong"])
     weak_ok = any(has(a, all_w) for a in P["weak"])
     artist_ok = strong_ok or (not P["strong"] and weak_ok)
-    topic = (c.get("channel") or c.get("uploader") or "").lower().endswith("- topic")
+    topic = bool(c.get("topic")) or (c.get("channel") or c.get("uploader") or "").lower().endswith("- topic")
     diff = exact = None
     if P["duration"] and c.get("duration"):
         diff = abs(P["duration"] - c["duration"])
@@ -129,13 +138,18 @@ def evaluate(P: dict, c: dict, rank: int = 0, tol: float = 3, relax: int = 0):
     s = 4 * cov + (3 if artist_ok else 0) + (2 if ver_ok else -2) + (1 if topic else 0) + max(0, 1 - rank * 0.2)
     if diff is not None:
         s += 3 if exact else -min(diff / 10, 3)
+    long_ = bool(max_len and not P["duration"] and (c.get("duration") or 0) > max_len)
+    if long_:
+        s -= 3
     return {"yt_id": c.get("id"), "titulo": raw, "canal": c.get("channel") or c.get("uploader") or "",
             "dur": c.get("duration"), "score": round(s, 2), "diff": diff, "exact": bool(exact),
-            "artist_ok": artist_ok, "ver_ok": ver_ok, "cov": round(cov, 2), "rank": rank, "relax": relax}, ""
+            "artist_ok": artist_ok, "ver_ok": ver_ok, "cov": round(cov, 2), "rank": rank, "relax": relax,
+            "topic": topic, "album": c.get("album") or "", "fuente": c.get("fuente") or "",
+            "largo": long_}, ""
 
 
-def score(P: dict, c: dict, rank: int = 0, tol: float = 3, relax: int = 0):
-    return evaluate(P, c, rank, tol, relax)[0]
+def score(P: dict, c: dict, rank: int = 0, tol: float = 3, relax: int = 0, max_len: float = 0):
+    return evaluate(P, c, rank, tol, relax, max_len)[0]
 
 
 def level(P: dict, best: dict | None, max_diff: float) -> str:
@@ -143,6 +157,8 @@ def level(P: dict, best: dict | None, max_diff: float) -> str:
     preseleccionada) | dudosa | ninguna"""
     if not best:
         return "ninguna"
+    if best.get("largo"):
+        return "dudosa"      # versión larga (p. ej. 10 min) sin duración de SoundCloud: nunca baja sola
     relax = best.get("relax", 0)
     full = best["cov"] >= 1.0 or (best["cov"] >= 0.8 and len(P["core"]) > 3)
     if relax == 0:
@@ -178,65 +194,173 @@ def queries(P: dict, relax: int = 0) -> list[str]:
     return list(dict.fromkeys(x for x in q if x))
 
 
+def alcanzable(timeout: float = 5) -> bool:
+    """¿Responde YouTube desde este PC? Con algunas VPN o redes no responde y cada búsqueda esperaba hasta agotar
+    el tiempo: se prueba una vez antes de buscar una tanda."""
+    import urllib.request
+    for url in ("https://music.youtube.com/", "https://www.youtube.com/"):
+        try:
+            req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=timeout):
+                return True
+        except Exception:  # noqa: BLE001  (sin red, reset, tiempo agotado)
+            continue
+    return False
+
+
 def ytsearch(q: str, n: int) -> list[dict]:
-    r = om.run_tracked(om.ytdlp_cmd() + [f"ytsearch{n}:{q}", "--flat-playlist", "--dump-json", "--no-warnings"])
+    r = om.run_tracked(om.ytdlp_cmd() + [f"ytsearch{n}:{q}", "--flat-playlist", "--dump-json", "--no-warnings",
+                                         "--socket-timeout", "10", "--retries", "1", "--extractor-retries", "1"],
+                       timeout=SEARCH_TIMEOUT_S)
     out = []
     for ln in r.stdout.splitlines():
         try:
             out.append(json.loads(ln))
         except ValueError:
             pass
+    if r.returncode != 0 and not out:
+        raise SearchError("yt-dlp falló: " + ((r.stderr or "").strip().splitlines() or [f"código {r.returncode}"])[-1][:160])
     return out
+
+
+def _ytm_candidate(x: dict, song: bool) -> dict | None:
+    if not x.get("videoId"):
+        return None
+    artists = ", ".join(a.get("name", "") for a in (x.get("artists") or []) if a.get("name"))
+    return {"id": x["videoId"], "title": x.get("title") or "", "channel": artists or None,
+            "duration": x.get("duration_seconds"), "topic": song, "album": (x.get("album") or {}).get("name") or "",
+            "fuente": "ytmusic"}
+
+
+def ytmusic_search(q: str, n: int) -> list[dict]:
+    """Busca en YouTube Music (sin clave). Mismo formato que `ytsearch` (id, title, channel, duration)
+    más `topic` y `album`. Canciones primero; si no hay, videos."""
+    for intento in range(2):          # un corte de conexión suelto se reintenta una vez, con una sesión nueva
+        try:
+            yt = _ytm(nueva=intento > 0)
+            for flt, song in (("songs", True), ("videos", False)):
+                out = [c for c in (_ytm_candidate(x, song) for x in yt.search(q, filter=flt, limit=n)) if c]
+                if out:
+                    return out[:n]
+            return []
+        except Exception as e:  # noqa: BLE001  (red, cambios de YouTube, librería ausente)
+            if intento or "onnection" not in f"{type(e).__name__} {e}":
+                raise SearchError(f"YouTube Music falló: {e}"[:200]) from e
+            time.sleep(1)
+    return []
+
+
+_YTM = threading.local()
+SEARCH_TIMEOUT_S = 30   # tope de una búsqueda: con YouTube bloqueado no se espera más
+
+
+def _ytm(nueva: bool = False):
+    """Un cliente de YouTube Music por hilo: reusa la conexión en vez de abrir una por consulta."""
+    if nueva or getattr(_YTM, "c", None) is None:
+        import functools
+        import requests
+        from ytmusicapi import YTMusic
+        ses = requests.Session()        # 30 s por consulta (lo de la librería) se sentía colgado con la VPN
+        ses.request = functools.partial(ses.request, timeout=(5, SEARCH_TIMEOUT_S / 2))
+        _YTM.c = YTMusic(requests_session=ses)
+    return _YTM.c
 
 
 ATTEMPTS = ["estricto", "sin versión ni artista exacto", "abierto (palabras parecidas)"]
 AUTO = {"exacta", "probable"}
 
 
-def search(sc: dict, accept_other: bool, cfg: dict | None = None, searcher=ytsearch, log: list | None = None,
-           cancel=lambda: False) -> dict:
-    """Intentos cada vez más abiertos hasta encontrar un equivalente.
-    -> {sc, cands, pick, level, attempt}. Si `log` es una lista, agrega el detalle de cada búsqueda."""
+def search(sc: dict, cfg: dict | None = None, searcher=ytsearch, log: list | None = None,
+           cancel=lambda: False, music_searcher="auto") -> dict:
+    """Intentos cada vez más abiertos hasta encontrar un equivalente. En cada intento se busca primero en
+    YouTube Music (`music_searcher`) y, si no da un candidato que baje solo, también con `searcher` (yt-dlp).
+    `music_searcher="auto"`: ytmusic si `searcher` es el real y la config no lo apaga (`yt_music`: false);
+    None lo desactiva. Lanza SearchError si falla toda fuente que se intentó.
+    Regla de bajada: `pick` es el mejor candidato si el nivel es `exacta` (o `probable`), o si su puntaje
+    llega a `yt_umbral` (config; todos los candidatos ya pasaron la cobertura de título). Debajo del umbral
+    no hay `pick`: la canción va a revisión con los candidatos. Sin duración de SoundCloud, un candidato de más
+    de `yt_dur_max_s` (9 min) resta puntos y nunca baja solo.
+    -> {sc, cands, pick, level, attempt, score}. Si `log` es una lista, agrega el detalle de cada búsqueda."""
     cfg = cfg or om.C["cfg"]
+    if music_searcher == "auto":
+        music_searcher = ytmusic_search if searcher is ytsearch and cfg.get("yt_music", True) else None
     P = parse_sc(sc)
     tol, maxd, n = cfg.get("yt_duration_tolerance_s", 3), cfg.get("yt_max_diff_s", 120), cfg.get("yt_candidates", 8)
+    max_len = cfg.get("yt_dur_max_s", om.DEFAULTS["yt_dur_max_s"])
     results, cache, entry = {}, {}, {"sc": {k: sc.get(k) for k in ("id", "artist", "title", "duration")},
                                      "parse": {k: P[k] for k in ("core", "strong", "weak")}, "intentos": []}
     lvl, best, attempt = "ninguna", None, 0
+    errors, ok_calls, caidas = [], 0, set()
+
+    def fetch(src, fn, q):
+        nonlocal ok_calls
+        if src in caidas:                # una fuente que ya falló no se vuelve a esperar en cada consulta
+            return []
+        if (src, q) not in cache:
+            try:
+                cache[(src, q)] = [{**c, "fuente": src} for c in fn(q, n)]
+                ok_calls += 1
+            except SearchError as e:
+                if cancel():             # Cancelar mata a yt-dlp: no es un fallo de búsqueda
+                    return []
+                errors.append(f"{src}: {e}")
+                caidas.add(src)
+                cache[(src, q)] = []
+        return cache[(src, q)]
+
+    def run_sources(sources, relax, cands, seen, tried):
+        for src, fn in sources:
+            for q in queries(P, relax):
+                if cancel():
+                    return
+                for rank, c in enumerate(fetch(src, fn, q)):
+                    if c.get("id") in seen:
+                        continue
+                    seen.add(c.get("id"))
+                    x, why = evaluate(P, c, rank, tol, relax, max_len)
+                    tried.append({"q": q, "fuente": src, "titulo": c.get("title"),
+                                  "canal": c.get("channel") or c.get("uploader"), "dur": c.get("duration"),
+                                  "ok": bool(x), "motivo": why or f"puntaje {x['score']}"})
+                    if x:
+                        cands.append(x)
+
+    def good(cands):
+        lv = level(P, max(cands, key=lambda x: x["score"]) if cands else None, maxd)
+        return lv in AUTO
+
     for relax in range(3):
         cands, seen, tried = [], set(), []
-        for q in queries(P, relax):
-            if cancel():
-                break
-            if q not in cache:
-                cache[q] = searcher(q, n)
-            for rank, c in enumerate(cache[q]):
-                if c.get("id") in seen:
-                    continue
-                seen.add(c.get("id"))
-                x, why = evaluate(P, c, rank, tol, relax)
-                tried.append({"q": q, "titulo": c.get("title"), "canal": c.get("channel") or c.get("uploader"),
-                              "dur": c.get("duration"), "ok": bool(x), "motivo": why or f"puntaje {x['score']}"})
-                if x:
-                    cands.append(x)
+        if music_searcher:
+            run_sources([("ytmusic", music_searcher)], relax, cands, seen, tried)
+        if not music_searcher or not good(cands):
+            run_sources([("ytdlp", searcher)], relax, cands, seen, tried)
         cands.sort(key=lambda x: x["score"], reverse=True)
         lv = level(P, cands[0] if cands else None, maxd)
         entry["intentos"].append({"intento": ATTEMPTS[relax], "nivel": lv, "resultados": tried[:12]})
         for x in cands:
             results.setdefault(x["yt_id"], x)
-        if lv in AUTO or (lv == "otra_version" and accept_other):
+        if lv in AUTO:
             lvl, best, attempt = lv, cands[0], relax
             break
         if lv in ("otra_version", "aproximada") and lvl in ("ninguna", "dudosa"):
             lvl, best, attempt = lv, cands[0], relax
         elif best is None and cands:
             lvl, best, attempt = lv, cands[0], relax
+    if errors and not ok_calls and not cancel():
+        raise SearchError("; ".join(dict.fromkeys(errors))[:300])
+    umbral = cfg.get("yt_umbral", om.DEFAULTS["yt_umbral"])
+    if lvl not in AUTO and results:      # sin coincidencia segura: el mejor puntaje de todos los intentos
+        top = max(results.values(), key=lambda x: x["score"])
+        if best is None or top["score"] > best["score"]:
+            best, attempt = top, top["relax"]
+            lvl = level(P, best, maxd)
     allc = sorted(results.values(), key=lambda x: (x["yt_id"] != (best or {}).get("yt_id"), -x["score"]))
-    pick = best["yt_id"] if best and (lvl in AUTO or (lvl == "otra_version" and accept_other)) else None
-    entry.update(nivel=lvl, elegido=pick)
+    pick = best["yt_id"] if best and not best.get("largo") and (lvl in AUTO or best["score"] >= umbral) else None
+    entry.update(nivel=lvl, elegido=pick, fuente=(best or {}).get("fuente", ""), errores=errors[:4])
     if log is not None:
         log.append(entry)
-    return {"sc": sc, "cands": allc[:5], "pick": pick, "level": lvl, "attempt": attempt}
+    return {"sc": sc, "cands": allc[:5], "pick": pick, "level": lvl, "attempt": attempt,
+            "score": best["score"] if best else None}
 
 
 def claude_prompt(items: list[dict]) -> str:

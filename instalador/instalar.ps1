@@ -202,6 +202,24 @@ try {
     }
     Write-Host "    Entorno de Python OK."
 
+    # WebView2: el motor de la ventana de DJ hub. Windows 11 y casi todos los Windows 10 ya lo traen; si falta se instala el oficial (sin pasos para el usuario)
+    $wv2 = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    $wv2Ok = $false
+    foreach ($clave in "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$wv2", "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$wv2", "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$wv2") {
+        $pv = (Get-ItemProperty -LiteralPath $clave -Name pv -ErrorAction SilentlyContinue).pv
+        if ($pv -and $pv -ne "0.0.0.0") { $wv2Ok = $true; Write-Host "    WebView2 $pv OK."; break }
+    }
+    if (-not $wv2Ok) {
+        try {
+            $wv2Exe = Join-Path $tmp "MicrosoftEdgeWebview2Setup.exe"
+            Bajar @("https://go.microsoft.com/fwlink/p/?LinkId=2124703") $wv2Exe
+            Write-Host "    Instalando WebView2…"
+            $p = Start-Process -FilePath $wv2Exe -ArgumentList "/silent /install" -PassThru -Wait
+            Write-Host "    WebView2: código de salida $($p.ExitCode)."
+        }
+        catch { Write-Host "    No pude instalar WebView2: $($_.Exception.Message). DJ hub se abrirá en el navegador." -ForegroundColor Yellow }
+    }
+
     # ---------------------------------------------------------------- 4. ffmpeg
     Paso 4 "ffmpeg"
     if ((Test-Path -LiteralPath (Join-Path $bin "ffprobe.exe")) -or ((Get-Command ffprobe -ErrorAction SilentlyContinue) -and (Get-Command ffmpeg -ErrorAction SilentlyContinue))) { Write-Host "    Ya está." }

@@ -1,4 +1,6 @@
 """Soltar audios en la ventana: nombre saneado, sin pisar, extensión rechazada."""
+import os
+os.environ.setdefault("DJHUB_SIN_AVISOS", "1")   # sin avisos reales de Windows al probar
 import io
 import sys
 import tempfile

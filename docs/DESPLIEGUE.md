@@ -1,0 +1,180 @@
+# Despliegue y versiones
+
+Cómo sacar una versión nueva de DJ hub: desde cambiar el número hasta que les llegue a quienes ya la tienen instalada. Los comandos son para **PowerShell**, en la carpeta del proyecto.
+
+## Cómo está armado
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| Versión | `djhub/__init__.py` (`__version__`) | Es la única fuente de la versión. De ahí la leen el instalador, el lanzador y la autoactualización. |
+| Lanzador | `instalador/launcher/DJhub.cs` → `DJhub.exe` | Abre `.venv\Scripts\pythonw.exe -m djhub --app`, sin consola. |
+| Instalador | `instalador/DJhub.iss` → `instalador/Output/DJhub-Setup.exe` | Copia el programa, crea los accesos directos y ejecuta `instalador/instalar.ps1`, que descarga Python, librerías, ffmpeg y el modelo, y comprueba WebView2 (el motor de la ventana): si falta, instala el oficial en silencio. |
+| Compilación | `crear-instalador.bat` | Compila el lanzador con `csc.exe` y el instalador con Inno Setup 6. |
+| Publicación | Releases de GitHub (`jp-joya/dj-hub`) | El asset se tiene que llamar **exactamente** `DJhub-Setup.exe`. |
+| Autoactualización | `djhub/core/app_update.py` | Al abrir la app y cada 12 h consulta `releases/latest`. Si hay una versión mayor, descarga `DJhub-Setup.exe` y lo ejecuta en silencio cuando el usuario elige *Instalar y reiniciar*. |
+
+> **Publicar un release es publicar una actualización.** Todos los que tienen DJ hub instalado la verán al abrir la app. En la carpeta de desarrollo (la que tiene `.git`) la app solo avisa y no se instala.
+
+## Los dos `main`
+
+El repositorio tiene dos historiales que **no comparten ningún commit**:
+
+- **`main` local**: todo el historial de trabajo, con un commit por cambio. No tiene upstream.
+- **`main` en GitHub (público)**: un solo commit por versión (`DJ hub v1.0.0`, `DJ hub v1.1.0`, `DJ hub v1.1.1`…). Cada uno tiene exactamente los mismos archivos que el commit `vX.Y.Z` local, y su padre es la versión pública anterior.
+
+Así el repo público queda limpio y el historial de trabajo no se publica. Consecuencias:
+
+- **No uses** `git push`, `git pull` ni `git merge` entre `main` y `origin/main`: Git los rechaza («unrelated histories» o «non-fast-forward»). Forzarlos publicaría todo el historial privado o borraría el público.
+- Los tags `vX.Y.Z` apuntan a los commits **públicos**. Nunca empujes un tag que apunte a un commit local de desarrollo.
+- Lo que sí está en tu carpeta **y en git** se publica en la próxima versión: `docs/`, `CLAUDE.md`, el README, etc. Lo personal va en archivos ignorados (`CLAUDE.local.md`, `config/*.json`, `data/`).
+
+## Qué número poner
+
+| Cambio | Ejemplo | Sube |
+|---|---|---|
+| Arreglos, textos o ajustes del instalador | 1.1.0 → 1.1.**1** | patch |
+| Funciones nuevas o cambios que se notan en la interfaz | 1.1.1 → 1.**2**.0 | minor |
+| Cambios que rompen datos guardados, la config o la forma de instalar | 1.2.0 → **2**.0.0 | major |
+
+La autoactualización compara números (`1.10.0` es mayor que `1.9.0`). Nunca reutilices un número ya publicado.
+
+## Requisitos (una sola vez)
+
+```powershell
+winget install JRSoftware.InnoSetup
+```
+
+```powershell
+winget install GitHub.cli
+```
+
+```powershell
+gh auth login
+```
+
+Inicia sesión con la cuenta dueña del repo. `csc.exe` ya viene con Windows (.NET Framework 4). El `.venv` del proyecto se crea con `setup.bat`.
+
+## Publicar una versión, paso a paso
+
+### 1. Revisar que todo esté commiteado
+
+```powershell
+git status
+```
+
+Si hay cambios, commitéalos (en español, uno por cambio) antes de seguir.
+
+### 2. Correr las pruebas
+
+```powershell
+$env:PYTHONUTF8 = "1"; .\.venv\Scripts\python -m unittest discover -s tests
+```
+
+Tiene que terminar en `OK`.
+
+### 3. Subir la versión
+
+Edita `djhub/__init__.py`, cambia `__version__` y haz el commit de release:
+
+```powershell
+git commit -am "v1.2.0"
+```
+
+### 4. Compilar el instalador
+
+Siempre **después** de subir la versión: si compilas antes, el instalador sale con el número viejo.
+
+```powershell
+.\crear-instalador.bat
+```
+
+Revisa que el número sea el nuevo:
+
+```powershell
+(Get-Item instalador\Output\DJhub-Setup.exe).VersionInfo.ProductVersion
+```
+
+Si puedes, instálalo en una carpeta de prueba y ábrelo una vez.
+
+### 5. Crear el commit público y el tag
+
+Cambia `$V` por la versión nueva:
+
+```powershell
+$V = "1.2.0"
+git fetch origin --tags --force
+$SNAP = git commit-tree "main^{tree}" -p origin/main -m "DJ hub v$V"
+git diff --quiet $SNAP main; if ($?) { "Árbol idéntico: OK" }
+git push origin "${SNAP}:refs/heads/main"
+git tag -a "v$V" -m "DJ hub $V" $SNAP
+git push origin "refs/tags/v$V"
+```
+
+`commit-tree` crea un commit con los mismos archivos que tu `main` local, encima del último commit público. No cambia nada de tu historial local.
+
+### 6. Escribir las notas
+
+Crea `notas.md` fuera del proyecto (o bórralo después). Escríbelo para quien usa la app, no para quien programa:
+
+```markdown
+## Novedades
+- Qué puede hacer ahora que antes no podía
+## Arreglos
+- Qué dejó de fallar
+```
+
+Para recordar qué cambió, lista los commits de desarrollo. Los de release se llaman `vX.Y.Z`; lo que cambió es todo lo que está entre el anterior y el nuevo:
+
+```powershell
+git log --oneline -30 main
+```
+
+### 7. Publicar el release
+
+```powershell
+gh release create "v$V" instalador\Output\DJhub-Setup.exe -R jp-joya/dj-hub --verify-tag --latest --title "DJ hub $V" --notes-file notas.md
+```
+
+### 8. Verificar
+
+```powershell
+(Invoke-RestMethod https://api.github.com/repos/jp-joya/dj-hub/releases/latest).tag_name
+```
+
+Tiene que mostrar la versión nueva. Luego abre en el navegador `https://github.com/jp-joya/dj-hub/releases/latest/download/DJhub-Setup.exe` y comprueba que descarga el archivo y que su tamaño coincide con el de `instalador\Output\DJhub-Setup.exe`.
+
+## Si algo sale mal
+
+**El release tiene un error.** Arréglalo y publica enseguida una versión patch nueva. La autoactualización solo instala versiones **mayores** a la instalada, así que no se puede volver atrás publicando una versión vieja.
+
+**Hay que frenarlo ya.** Mientras preparas el arreglo, marca la versión anterior como la más reciente:
+
+```powershell
+gh release edit v1.1.1 -R jp-joya/dj-hub --latest
+```
+
+Con eso, quienes instalen desde cero o abran la app reciben la anterior. Quienes ya instalaron la versión mala se quedan con ella hasta que publiques el patch. No borres tags ni releases ya publicados.
+
+**Subiste un exe equivocado al release.** Reemplaza el asset sin tocar el tag:
+
+```powershell
+gh release upload "v$V" instalador\Output\DJhub-Setup.exe -R jp-joya/dj-hub --clobber
+```
+
+## Errores frecuentes
+
+| Mensaje | Causa y solución |
+|---|---|
+| `Falta Inno Setup 6` | `winget install JRSoftware.InnoSetup` |
+| `No pude compilar el lanzador` | No se encuentra `csc.exe`. Activa .NET Framework 3.5/4.8 en *Características de Windows*. |
+| El instalador sale con el número viejo | Compilaste antes de cambiar `__version__`. Vuelve a ejecutar `crear-instalador.bat`. |
+| `refusing to merge unrelated histories` o `non-fast-forward` | Intentaste `pull` o `push` normal entre los dos `main`. Usa el paso 5. |
+| `gh: HTTP 403` / `Resource not accessible` | `gh` tiene iniciada otra cuenta. Ejecuta `gh auth status` y luego `gh auth login`. |
+| `tag v… already exists` | Ese número ya se publicó. Sube a la versión siguiente. |
+| «Windows protegió tu PC» al instalar | El instalador no está firmado. *Más información > Ejecutar de todas formas*. |
+| La instalación falla en el equipo de alguien | Pídele `instalador\instalar.log`, dentro de la carpeta donde instaló DJ hub. |
+
+## Ramas
+
+- Trabaja en `main` local. Si abres una rama para algo grande, intégrala en `main` y bórrala con `git branch -d <rama>`.
+- En GitHub solo debe existir `main`. Para ver qué hay: `git ls-remote origin`.

@@ -17,6 +17,18 @@ from djhub.core import organizer as om
 PENDING, WORKING, DONE, SKIPPED, REVIEW, ERROR = "pendiente", "trabajando", "listo", "omitida", "revisar", "error"
 
 
+def compartir_auto(rutas):
+    """Sharing: encola para subir lo que terminó de analizarse (si hay biblioteca y «compartir automáticamente»).
+    Nunca interrumpe el flujo: cualquier fallo se ignora."""
+    try:
+        from djhub.sharing import sync
+        s = sync.instancia()
+        if s.configurado:
+            s.encolar_subida_auto(list(rutas))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 class Run:
     """Estado observable de una ejecución."""
 
@@ -98,14 +110,14 @@ def download_stage(R: Run, source: str, dest: str = "", pname: str = ""):
     except SystemExit as e:
         if R.cancel:                      # se cortó yt-dlp a propósito
             raise _Cancel()
-        R.note(f"No se pudo leer {source}: {e}")   # un link malo no frena los demás de la cola
+        R.note(f"No se pudo leer {source}: {str(e).removeprefix('ERROR: ')}")   # un link malo no frena los demás de la cola
         return None
     if R.cancel:
         raise _Cancel()
     pname = pname or session["name"]
     pfolder = dest or playlist_folder(pname, source)
     if pfolder:
-        R.note(f"Playlist «{pname}»: sus canciones van a {pfolder}" + (" (elegida por ti)." if dest else " (por el nombre)."))
+        R.note(f"«{pname}» va a {pfolder}.")
     with META_LOCK:
         meta = om.load_meta()
         for i in session["track_ids"]:
@@ -118,8 +130,8 @@ def download_stage(R: Run, source: str, dest: str = "", pname: str = ""):
               source="SoundCloud" if "soundcloud" in (m.get("url") or source) else "YouTube")
     chk = om.verify_archive(om.C["cfgdir"] / "descargadas.txt", session["track_ids"])
     if chk["restored"] or chk["forgotten"]:
-        R.note(f"{len(chk['restored']) + len(chk['forgotten'])} canciones figuraban como ya descargadas pero no están "
-               f"en la biblioteca: {len(chk['restored'])} recuperadas de la papelera, {len(chk['forgotten'])} se bajan de nuevo.")
+        R.note(f"{len(chk['restored']) + len(chk['forgotten'])} canciones no estaban en la biblioteca: "
+               f"se recuperan o se bajan de nuevo.")
     done_before = om.archived_ids(om.C["cfgdir"] / "descargadas.txt")
     url_ids = session.get("url_ids") or {}
     for u, i in url_ids.items():
@@ -128,12 +140,12 @@ def download_stage(R: Run, source: str, dest: str = "", pname: str = ""):
     for u in session["urls"]:
         i = url_ids.get(u)
         if i and i in done_before and not _inbox_file(i):
-            R.set(i, SKIPPED, "Ya se había descargado antes")
+            R.set(i, SKIPPED, "Ya la tienes")
         else:
             urls.append(u)
 
     R.phase = "Descargando"
-    reasons = {}
+    reasons, vpn_ids = {}, set()
 
     def started(u):
         if url_ids.get(u):
@@ -158,16 +170,22 @@ def download_stage(R: Run, source: str, dest: str = "", pname: str = ""):
             R.set(i, WORKING, "Descargada")
         else:
             drm = any("drm" in e.lower() or "format" in e.lower() for e in errs)
-            geo = any("country" in e.lower() or "geo" in e.lower() or "not available" in e.lower() for e in errs)
-            why = " (protegida)" if drm else " (no disponible en tu país: prueba con la VPN)" if geo else ""
+            # bloqueo por país: «not available in your country», «geo restriction», «region». Un «not available» a secas
+            # (borrada, privada) no lo es: esa sigue el flujo normal (YouTube)
+            geo = any(re.search(r"countr|geo[- ]?(restrict|block)|\bgeo\b|region", e, re.I) for e in errs)
             if errs and errs[0] == "CANCELADA":
                 reasons[i] = "CANCELADA"
                 R.set(i, SKIPPED, "Cancelada")
+            elif geo and not drm:      # bloqueada por país (casi siempre la VPN apagada): espera, no va a YouTube
+                vpn_ids.add(i)
+                R.set(i, SKIPPED, "No disponible en tu país: prende la VPN", stage="vpn",
+                      detail=(errs or [""])[0].replace("ERROR:", "").strip()[:220])
             else:
                 reasons[i] = ("protegida (DRM)" if drm else "no disponible en tu país" if geo else
                               (errs[0].replace("ERROR:", "").strip()[:140] if errs else "no se descargó"))
-                R.set(i, ERROR, "No se descargó" + why + ": quedó en Faltantes", stage="faltante",
-                      detail=(errs or [""])[0].replace("ERROR:", "").strip()[:220], retry=not drm)
+                why = "Protegida" if drm else "No disponible en tu país" if geo else "No bajó"
+                R.set(i, WORKING, why + ": buscando en YouTube", stage="youtube",
+                      detail=(errs or [""])[0].replace("ERROR:", "").strip()[:220])
 
     om.download_urls(urls, om.C["cfgdir"] / "descargadas.txt", None, started, finished, cancel=lambda: R.cancel,
                      on_progress=progress)
@@ -176,55 +194,241 @@ def download_stage(R: Run, source: str, dest: str = "", pname: str = ""):
         got = [i for i in session["track_ids"] if _inbox_file(i)]
         if got:
             missing.remove(got)               # si antes había fallado (p. ej. sin VPN) y ahora bajó, sale de Faltantes
-        failed = [{**sc, "reason": reasons.get(sc["id"], "no se descargó")} for sc in om.stage_failed(session)
-                  if reasons.get(sc["id"]) != "CANCELADA"]        # lo que cancelaste a mano no es un faltante
-        n = missing.add(failed, pname, pfolder)
-        if failed:
-            R.note(f"{len(failed)} canciones de «{pname}» no bajaron de SoundCloud: están en Faltantes"
-                   + (f" ({n} nuevas)." if n != len(failed) else ".") + " Búscalas en YouTube desde esa pestaña.")
+        # lo que no bajó (protegido, bloqueado, error) se busca en YouTube en `youtube_stage`; lo cancelado a mano no
+        fallidas = om.stage_failed(session)
+        pendientes = {sc["id"] for sc in fallidas}
+        for i in session["track_ids"]:        # no bajó, pero ya tiene su equivalente de YouTube de una vez anterior
+            if i not in got and i not in pendientes and i not in vpn_ids and reasons.get(i) not in (None, "CANCELADA"):
+                R.set(i, SKIPPED, "Ya la tienes", stage="")
+        esperan = [{**sc, "reason": "bloqueada en tu país", "playlist": pname, "playlist_folder": pfolder}
+                   for sc in fallidas if sc["id"] in vpn_ids]
+        if esperan:
+            from djhub.core import equivalentes
+            equivalentes.agregar_esperan_vpn(esperan)
+        session["failed"] = [{**sc, "reason": reasons.get(sc["id"], "no se descargó"), "playlist": pname,
+                              "playlist_folder": pfolder}
+                             for sc in fallidas if reasons.get(sc["id"]) != "CANCELADA" and sc["id"] not in vpn_ids]
     return session
 
 
+NO_RESPONDE = "YouTube no responde"
+
+
 def youtube_stage(R: Run, sessions: list, review: list):
-    """Paso aparte: busca en YouTube las que no bajaron de SoundCloud, con intentos cada vez más abiertos.
-    Corre en paralelo con el análisis de lo ya descargado."""
-    failed = [sc for s in sessions for sc in om.stage_failed(s)]
+    """Lo que no bajó de SoundCloud (protegido con DRM o con error; lo bloqueado en tu país espera la VPN y solo llega
+    aquí con «Buscar en YouTube») se busca en YouTube:
+    1. equivalente seguro (exacta, probable o puntaje ≥ `yt_umbral`) → se baja y sigue el flujo (con marca si no es exacta);
+    2. candidatos dudosos → «Por confirmar» en Procesamiento → Equivalentes (no se baja);
+    3. YouTube no respondió, la búsqueda o la descarga fallaron → esperan un Reintentar en Descarga
+       (`equivalentes.reintentos`), no van a Faltantes;
+    4. no está en YouTube → Faltantes, lo último.
+    -> [(sc, yt_id)] bajados."""
+    failed = [sc for s in sessions for sc in s.get("failed", [])]
     if not failed:
         return []
-    from djhub.core import youtube
-    accept = om.C["cfg"].get("yt_other_version") == "accept"
-    picks, log = [], []
-    for sc in failed:
+    from concurrent.futures import ThreadPoolExecutor
+    from djhub.core import equivalentes, missing, youtube
+    picks, faltan, revisar, otra_vez, log, lock = [], [], [], [], [], threading.Lock()
+    R.phase = "Buscando en YouTube"
+
+    def a_faltantes(sc, msg, reason, detail=""):
+        with lock:
+            faltan.append({**sc, "reason": reason})
+        R.set(sc["id"], ERROR, "En Faltantes", stage="faltante", detail=detail or msg)
+
+    def a_reintentar(sc, msg="", detail=""):
+        with lock:
+            otra_vez.append(sc)
+        R.set(sc["id"], ERROR, (msg + ": espera Reintentar") if msg == NO_RESPONDE else "Espera Reintentar",
+              stage="reintentar", detail=detail or msg)
+
+    def one(sc):
+        if R.cancel:
+            return
+        if caida.is_set():                    # YouTube ya falló con otra: no se espera canción por canción
+            return a_reintentar(sc, NO_RESPONDE)
         R.set(sc["id"], WORKING, "Buscando en YouTube", stage="youtube")
-        r = youtube.search(sc, accept, log=log)
+        try:
+            r = youtube.search(sc, log=log, cancel=lambda: R.cancel or caida.is_set())
+        except youtube.SearchError as e:      # no se pudo buscar: no es «no existe». Espera Reintentar
+            caida.set()
+            return a_reintentar(sc, "Falló la búsqueda", str(e)[:160])
+        if caida.is_set() and not R.cancel:   # otra búsqueda vio caer YouTube a mitad de esta
+            return a_reintentar(sc, NO_RESPONDE)
+        if R.cancel:
+            return
         if r["pick"]:
-            picks.append((sc, r["pick"]))
-            extra = {"exacta": "", "probable": " (parecida: revisa que sea la misma)",
-                     "otra_version": " (otra versión)"}.get(r["level"], "")
-            R.set(sc["id"], WORKING, "Encontrada en YouTube" + extra, yt_id=r["pick"])
-        else:
-            with META_LOCK:
+            with lock:
+                picks.append((sc, r["pick"], equivalentes.mark_for(sc, r)))
+            R.set(sc["id"], WORKING, "Encontrada" + ("" if r["level"] == "exacta" else " (parecida)"),
+                  yt_id=r["pick"])
+        elif r["cands"]:
+            with lock:
                 om.queue_yt_review(review, r)
-            msg = {"aproximada": "Posible equivalente: confírmalo en la revisión",
-                   "ninguna": "No apareció en YouTube"}.get(r["level"], "Sin equivalente claro en YouTube")
-            R.set(sc["id"], REVIEW, msg, detail=f"{len(r['cands'])} candidatos" if r["cands"] else "Sin candidatos")
+                revisar.append(sc)
+            R.set(sc["id"], REVIEW, "Por confirmar en Equivalentes", detail=f"{len(r['cands'])} candidatos en YouTube")
+        else:
+            a_faltantes(sc, "No está en YouTube", sc.get("reason") or "no está en YouTube")
+
+    caida = threading.Event()
+    R.phase = "Comprobando YouTube"
+    for sc in failed:
+        R.set(sc["id"], WORKING, "Comprobando YouTube…", stage="youtube")
+    vivo = youtube.alcanzable()
+    R.phase = "Buscando en YouTube"
+    if vivo:
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            list(ex.map(one, failed))
+    else:                                     # sin YouTube no se espera canción por canción
+        for sc in failed:
+            a_reintentar(sc, NO_RESPONDE)
     om.jsave(om.C["cfgdir"] / "youtube_log.json", log)       # detalle de cada búsqueda (para diagnosticar)
-    if picks:
-        for sc, _ in picks:
+    if picks and not R.cancel:
+        R.phase = "Descargando de YouTube"
+        for sc, _, _ in picks:
             R.set(sc["id"], WORKING, "Descargando de YouTube")
         with META_LOCK:                       # solo el mapeo; la descarga va fuera del candado
             meta = om.load_meta()
-            for sc, y in picks:
-                meta[y] = {**sc, "source": "youtube", "sc_dur": sc.get("duration")}
+            for sc, y, mk in picks:
+                meta[y] = {**sc, "source": "youtube", "sc_dur": sc.get("duration"), **({"equivalente": mk} if mk else {})}
             om.save_meta(meta)
         archive = om.C["cfgdir"] / "descargadas_yt.txt"
-        om.verify_archive(archive, [y for _, y in picks])
-        om.download_urls(["https://www.youtube.com/watch?v=" + y for _, y in picks], archive)
+        om.verify_archive(archive, [y for _, y, _ in picks])
+        por_url = {"https://www.youtube.com/watch?v=" + y: sc["id"] for sc, y, _ in picks}
+        errores = {}
+
+        def empieza(u):
+            if por_url.get(u):
+                R.set(por_url[u], WORKING, "Descargando de YouTube", progress=0, speed=None, eta=None)
+
+        def avanza(u, frac, speed, eta):
+            if por_url.get(u):
+                R.set(por_url[u], progress=round(frac, 3) if frac is not None else None, speed=speed, eta=eta)
+
+        def termina(u, errs, log=""):      # guarda la salida de yt-dlp: el detalle de la fila la muestra si falla
+            i = por_url.get(u)
+            if i:
+                R.logs[i] = log
+                errores[i] = (errs or [""])[0].replace("ERROR:", "").strip()[:220]
+                R.set(i, speed=None, eta=None)
+
+        om.download_urls(list(por_url), archive, None, empieza, termina, cancel=lambda: R.cancel, on_progress=avanza)
         got = om.archived_ids(archive)
-        for sc, y in picks:
+        for sc, y, _ in picks:
             if y not in got:
-                R.set(sc["id"], ERROR, "Falló la descarga de YouTube")
-    return picks
+                a_reintentar(sc, "Falló la descarga", errores.get(sc["id"], ""))
+            else:
+                R.set(sc["id"], progress=1.0)
+        picks = [p for p in picks if p[1] in got]
+    tratadas = {sc["id"] for sc, _, _ in picks} | {sc["id"] for sc in revisar} | {sc["id"] for sc in faltan}
+    tratadas |= {sc["id"] for sc in otra_vez}
+    otra_vez += [{**sc} for sc in failed if sc["id"] not in tratadas]        # cancelado a mitad: que no se pierdan
+    if otra_vez:
+        equivalentes.agregar_reintentos(otra_vez)
+    ya = [sc["id"] for sc, _, _ in picks] + [sc["id"] for sc in revisar] + [sc["id"] for sc in otra_vez]
+    if ya:
+        missing.remove(ya)                    # si ya estaban en Faltantes de una vez anterior, salen
+    for sc in faltan:
+        missing.add([sc], sc.get("playlist", ""), sc.get("playlist_folder", ""))
+    partes = []                               # solo lo que pide acción, sin ceros
+    if revisar:
+        partes.append(f"{len(revisar)} por confirmar en Equivalentes")
+    if otra_vez:
+        partes.append(f"{len(otra_vez)} {'espera' if len(otra_vez) == 1 else 'esperan'} Reintentar")
+    if faltan:
+        partes.append(f"{len(faltan)} en Faltantes")
+    if partes:
+        R.note(" · ".join(partes))
+    if otra_vez:
+        R.note("YouTube no responde: apaga la VPN y reintenta." if not vivo else "Falló la conexión con YouTube: reintenta.")
+    return [(sc, y) for sc, y, _ in picks]
+
+
+def reintentar_youtube(R: Run, steps: dict | None = None):
+    """Botón Reintentar de Descarga: vuelve a buscar en YouTube lo que quedó esperando y organiza lo que baje."""
+    from djhub.core import equivalentes
+    if not om.C:
+        om.setup()
+    items = equivalentes.tomar_reintentos()
+    if not items:
+        R.phase, R.finished = "Nada que reintentar", time.time()
+        return R
+    for sc in items:
+        R.add(sc["id"], sc.get("artist", ""), sc.get("title", ""), playlist=sc.get("playlist") or "Reintentar",
+              stage="youtube")
+    review = om.load_review()
+    try:
+        youtube_stage(R, [{"failed": items}], review)
+    finally:
+        om.save_review(review)
+    if R.cancel:
+        R.phase, R.finished = "Cancelado", time.time()
+        return R
+    return run(R, "", steps=steps)            # organiza lo que llegó a la bandeja
+
+
+def _olvidar_descargadas(ids):
+    """Saca ids del archivo de ya-bajadas de SoundCloud: así yt-dlp los baja de nuevo (y `verify_archive` no
+    rescata de la papelera el preview que quedó de la vez anterior)."""
+    archive = om.C["cfgdir"] / "descargadas.txt"
+    ids = set(ids) & om.archived_ids(archive)
+    if ids:
+        lines = archive.read_text("utf-8", errors="replace").splitlines()
+        archive.write_text("".join(ln + chr(10) for ln in lines if ln.strip() and ln.split()[-1] not in ids), "utf-8")
+
+
+def reintentar_soundcloud(R: Run, steps: dict | None = None):
+    """Botón Reintentar de las que esperan la VPN: vuelve a bajarlas de SoundCloud y organiza lo que baje.
+    Si vuelve a salir un preview o un bloqueo por país, quedan otra vez en espera (nunca pasan solas a Faltantes);
+    lo demás que falle sigue el flujo normal (YouTube)."""
+    from djhub.core import equivalentes
+    if not om.C:
+        om.setup()
+    items = equivalentes.tomar_esperan_vpn()
+    if not items:
+        R.phase, R.finished = "Nada que reintentar", time.time()
+        return R
+    con_url = [sc for sc in items if sc.get("url")]
+    sin_url = [sc for sc in items if not sc.get("url")]
+    if sin_url:                               # sin link no hay cómo reintentar en SoundCloud: que sigan en espera
+        equivalentes.agregar_esperan_vpn(sin_url)
+    if not con_url:
+        R.phase, R.finished = "Nada que reintentar", time.time()
+        return R
+    _olvidar_descargadas(sc["id"] for sc in con_url)
+    with META_LOCK:                           # que `stage_failed` y los nombres encuentren la canción
+        meta = om.load_meta()
+        for sc in con_url:
+            meta[sc["id"]] = {**meta.get(sc["id"], {}), **{k: v for k, v in sc.items() if k != "reason"}}
+        om.save_meta(meta)
+    from djhub.core import links
+    urls = [links.clean_url(sc["url"]) for sc in con_url]
+    pn = {links.clean_url(sc["url"]): sc.get("playlist", "") for sc in con_url}
+    dest = {links.clean_url(sc["url"]): sc.get("playlist_folder", "") for sc in con_url}
+    return run(R, urls, steps=steps, dest=dest, pname=pn)
+
+
+def buscar_en_youtube_vpn(R: Run, steps: dict | None = None):
+    """Opción «Buscar en YouTube» de las que esperan la VPN: entran al flujo normal de YouTube y se organiza."""
+    from djhub.core import equivalentes
+    if not om.C:
+        om.setup()
+    items = equivalentes.tomar_esperan_vpn()
+    if not items:
+        R.phase, R.finished = "Nada que reintentar", time.time()
+        return R
+    for sc in items:
+        R.add(sc["id"], sc.get("artist", ""), sc.get("title", ""), playlist=sc.get("playlist") or "Reintentar",
+              stage="youtube")
+    review = om.load_review()
+    try:
+        youtube_stage(R, [{"failed": items}], review)
+    finally:
+        om.save_review(review)
+    if R.cancel:
+        R.phase, R.finished = "Cancelado", time.time()
+        return R
+    return run(R, "", steps=steps)
 
 
 # ---------------------------------------------------------------- organizar
@@ -255,15 +459,17 @@ def organize_stage(R: Run, review: list, analyzer=None, dry=False, steps=None, d
         info = om.read_info(p)
         if info["duration"] < cfg["min_duration_s"] or (m and m.get("source") != "youtube" and m.get("duration")
                                                         and m["duration"] - info["duration"] > 25):
-            # preview de SoundCloud (canción completa bloqueada): a Faltantes y el preview a la papelera
-            from djhub.core import missing
+            # preview de SoundCloud (canción completa bloqueada por país): el preview va a la papelera y la
+            # canción espera la VPN (reintentar en SoundCloud, buscar en YouTube o pasar a Faltantes)
+            from djhub.core import equivalentes
             sc = dict(m) if m else {"id": fid or p.stem, "artist": "", "title": om.clean_junk(p.stem), "duration": 0, "url": ""}
             sc.setdefault("id", fid or p.stem)
-            missing.add([sc], sc.get("playlist", "") or R.tracks.get(key, {}).get("playlist", ""),
-                        dest_folder or sc.get("playlist_folder", ""), reason="preview")
+            sc.update(reason="preview", playlist=sc.get("playlist", "") or R.tracks.get(key, {}).get("playlist", ""),
+                      playlist_folder=dest_folder or sc.get("playlist_folder", ""))
             if not dry:
+                equivalentes.agregar_esperan_vpn([sc])
                 om.trash_file(p)
-            R.set(key, SKIPPED, "Solo había un preview de 30 s: quedó en Faltantes")
+            R.set(key, SKIPPED, "Solo bajó un preview: prende la VPN", stage="vpn")
             continue
         if m and m.get("source") == "youtube" and m.get("sc_dur") and abs(info["duration"] - m["sc_dur"]) > cfg["yt_duration_tolerance_s"]:
             m = {**m, "dur_mismatch": True}
@@ -277,7 +483,7 @@ def organize_stage(R: Run, review: list, analyzer=None, dry=False, steps=None, d
         if dup:
             if not dry:
                 om.trash_file(p)
-            R.set(key, SKIPPED, "Repetida: ya la tienes", detail=f"{dup['path'].parent.name}/{dup['path'].name}")
+            R.set(key, SKIPPED, "Ya la tienes", detail=f"{dup['path'].parent.name}/{dup['path'].name}")
             continue
         e["path"] = p
         batch.append(e)
@@ -291,11 +497,11 @@ def organize_stage(R: Run, review: list, analyzer=None, dry=False, steps=None, d
 
     for key, p, info, artist, title, m in todo:
         if R.cancel:
-            R.set(key, SKIPPED, "Cancelada: quedó en la bandeja")
+            R.set(key, SKIPPED, "Cancelada")
             continue
         r = None
         if analyzer:
-            R.set(key, step="Analizando (BPM, energía, key" + (" y hot cues)" if steps.get("cues", True) else ")"))
+            R.set(key, step="Analizando")
             try:
                 r = futures[key].result()
                 R.set(key, step="Detectando género")
@@ -326,25 +532,29 @@ def organize_stage(R: Run, review: list, analyzer=None, dry=False, steps=None, d
             R.set(key, ERROR, "No se pudo mover", detail=str(ex)[:160])
             continue
         if dest is None:
-            R.set(key, ERROR, "Ya existe un archivo con ese nombre", detail=f"{folder}")
+            R.set(key, ERROR, "Ya existe con ese nombre", detail=f"{folder}")
             continue
         if r and analyzer and (steps.get("analisis", True) or steps.get("cues", True)):
             if not steps.get("cues", True):
                 # sin hot cues: no se aplican, pero se guardan aparte para ponerlos luego sin reanalizar
                 r = {**r, "cues": [], "cues_auto": r.get("cues", [])}
             analyzer.store(dest, r)
+            compartir_auto([str(dest)])
+        if m and m.get("equivalente"):           # bajada de YouTube con aviso: queda marcada en la biblioteca
+            from djhub.core import equivalentes
+            equivalentes.write_mark(dest, m["equivalente"])
         R.set(key, DONE, "Lista", folder=folder, file=dest.name)
         R.done_paths.append(str(dest))
         if not artist and steps.get("nombre", True):
             om.add_review(review, {"type": "artist", "path": str(dest), "title": title,
                                    "duration": round(info["duration"]), "hint": (m or {}).get("url", ""),
                                    "playlist": (m or {}).get("playlist", "")})
-            R.set(key, REVIEW, "Lista, pero falta el artista")
+            R.set(key, REVIEW, "Falta el artista")
         if ambiguous:
             om.add_review(review, {"type": "genre", "path": str(dest), "name": dest.stem, "why": why,
                                    "suggested": folder, "options": om.folder_options(),
                                    "playlist": (m or {}).get("playlist", "")})
-            R.set(key, REVIEW, "Lista, género dudoso")
+            R.set(key, REVIEW, "Género dudoso")
     if changed:
         with META_LOCK:
             fresh = om.load_meta()
@@ -402,7 +612,7 @@ def apply_youtube(R: Run, answers: list, analyze=True):
     got = set(om.download_equivalents(picks))
     for sc, y in picks:
         if y not in got:
-            R.set(sc["id"], ERROR, "Falló la descarga de YouTube")
+            R.set(sc["id"], ERROR, "Falló la descarga")
     return run(R, "", analyze)  # organiza lo descargado
 
 
@@ -414,8 +624,8 @@ def vdj_stage(R: Run, cues: bool = True, target: str | None = None):
     target = target or exporters.target(om.C["raw"])
     if target == "rekordbox":
         R.phase = "Exportando a rekordbox"
-        out = exporters.export_rekordbox(om.C["raw"], log=om.say)
-        R.note(f"rekordbox: XML actualizado ({out.name}). En rekordbox, recarga 'rekordbox xml' e importa la lista.")
+        exporters.export_rekordbox(om.C["raw"], log=om.say)
+        R.note("Lista para rekordbox: recarga «rekordbox xml» e impórtala.")
         return
     an = om.C["raw"].get("analyzer") or {}
     from djhub.analyzer import vdj as _vdj
@@ -423,7 +633,7 @@ def vdj_stage(R: Run, cues: bool = True, target: str | None = None):
         return
     from djhub.analyzer import library, vdj
     if vdj.virtualdj_running():
-        R.note("VirtualDJ está abierto: ciérralo y vuelve a procesar para escribir cues y energía.")
+        R.note("VirtualDJ está abierto: ciérralo y vuelve a procesar.")
         return
     R.phase = "Escribiendo en VirtualDJ"
     library.main(["--solo-escribir"] + ([] if cues else ["--sin-cues"]))
@@ -435,8 +645,11 @@ STEPS = ("analisis", "cues", "genero", "nombre", "exportar")
 
 def run(R: Run, source="", analyze=True, dry=False, steps: dict | None = None, dest: str = "", pname: str = ""):
     """Ejecuta el flujo completo. `source`: un link, varios (lista o texto) o vacío = solo la bandeja.
-    Lo que no baja de SoundCloud queda en Faltantes (se busca en YouTube aparte, cuando quieras).
-    `dest`: carpeta elegida para todo lo de este proceso (vacío = automática por género)."""
+    Lo que no baja de SoundCloud se busca en YouTube (`youtube_stage`): se baja, queda por confirmar en
+    Equivalentes, espera Reintentar o, si no aparece, va a Faltantes. Lo bloqueado en tu país (o que solo bajó un
+    preview) no se busca: espera la VPN (`equivalentes.esperan_vpn`).
+    `dest`: carpeta elegida para todo lo de este proceso (vacío = automática por género).
+    `dest` y `pname` también pueden ser un dict {link: valor} cuando los links vienen de playlists distintas."""
     from djhub.core import links
     if not om.C:
         om.setup()
@@ -455,7 +668,8 @@ def run(R: Run, source="", analyze=True, dry=False, steps: dict | None = None, d
         for src in sources:
             if R.cancel:
                 break
-            s = download_stage(R, src, dest, pname)
+            s = download_stage(R, src, dest.get(src, "") if isinstance(dest, dict) else dest,
+                               pname.get(src, "") if isinstance(pname, dict) else pname)
             if s:
                 sessions.append(s)
         om.save_review(review)
@@ -469,7 +683,17 @@ def run(R: Run, source="", analyze=True, dry=False, steps: dict | None = None, d
             if f.exists() and not dry:
                 om.trash_file(f)
         if stale:
-            R.note(f"{len(stale)} archivo(s) incompletos de una descarga cortada se movieron a _papelera.")
+            R.note(f"{len(stale)} {'descarga incompleta movida' if len(stale) == 1 else 'descargas incompletas movidas'} a _papelera.")
+        if dry:
+            from djhub.core import missing
+            for s in sessions:
+                for sc in s.get("failed", []):
+                    missing.add([sc], sc.get("playlist", ""), sc.get("playlist_folder", ""))
+        else:
+            youtube_stage(R, sessions, review)
+            om.save_review(review)
+            if R.cancel:
+                raise _Cancel()
         organize_stage(R, review, analyzer, dry, steps, dest)
         if R.cancel:
             raise _Cancel()

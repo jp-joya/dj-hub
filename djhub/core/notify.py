@@ -80,7 +80,7 @@ def register_aumid() -> bool:
 
 def run_toast(title: str, body: str):
     """Ejecuta el aviso (Windows). Los textos van por variables de entorno, nunca dentro del comando."""
-    if not sys.platform.startswith("win"):
+    if not sys.platform.startswith("win") or os.environ.get("DJHUB_SIN_AVISOS"):   # las pruebas no avisan
         return False
     aumid = AUMID if register_aumid() else PS_AUMID
     env = {**os.environ, "DJHUB_T": title, "DJHUB_B": body, "DJHUB_AUMID": aumid, "DJHUB_IMG": str(ICON) if ICON.is_file() else ""}

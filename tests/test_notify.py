@@ -1,4 +1,6 @@
 """Aviso de Windows: texto del mensaje y no avisar con la ventana al frente. El toast real está simulado."""
+import os
+os.environ.setdefault("DJHUB_SIN_AVISOS", "1")   # sin avisos reales de Windows al probar
 import sys
 import threading
 import unittest

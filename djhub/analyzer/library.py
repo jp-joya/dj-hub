@@ -38,6 +38,21 @@ DEFAULT_CONFIG = {
 }
 
 
+
+def carry_over(prev: dict, r: dict):
+    """Lo que un reanálisis no debe perder de la entrada anterior: escrito en VirtualDJ, género, lo editado a
+    mano y la marca de equivalente de YouTube."""
+    if "escrito_vdj" in prev:
+        r["escrito_vdj"] = prev["escrito_vdj"]
+    if "genero" not in r and "genero" in prev:
+        r["genero"] = prev["genero"]
+    for mk in prev.get("manual") or {}:          # lo editado a mano sobrevive al reanálisis
+        r[mk] = prev.get(mk)
+    if prev.get("manual"):
+        r["manual"] = prev["manual"]
+    if prev.get("equivalente"):                   # la marca de «bajada de YouTube» también sobrevive
+        r["equivalente"] = prev["equivalente"]
+
 def log(*a):
     print(*a, flush=True)
 
@@ -205,14 +220,7 @@ def main(argv=None):
                 st = p.stat()
                 prev = cache.get(key, {})
                 r.update({"version": ANALYSIS_VERSION, "size": st.st_size, "mtime": st.st_mtime})
-                if "escrito_vdj" in prev:
-                    r["escrito_vdj"] = prev["escrito_vdj"]
-                if "genero" not in r and "genero" in prev:
-                    r["genero"] = prev["genero"]
-                for mk in prev.get("manual") or {}:          # lo editado a mano sobrevive al reanálisis
-                    r[mk] = prev.get(mk)
-                if prev.get("manual"):
-                    r["manual"] = prev["manual"]
+                carry_over(prev, r)
                 cache[key] = r
                 touched.add(key)
                 eta = (time.time() - t0) / i * (len(todo) - i)
@@ -265,6 +273,8 @@ def main(argv=None):
             log("\n! VirtualDJ está abierto. Ciérralo y vuelve a correr esto para escribir los resultados.")
             log("  (El análisis ya quedó guardado; la próxima vez solo escribe.)")
             return 2
+        movidas = vdj.pendientes()          # lo que DJ hub movió con VirtualDJ abierto: ahora, con su historial
+        db.mover(movidas)
         n_tags = n_cues = n_manual = n_missing = n_added = n_tempo = 0
         overwrite = cfg.get("sobrescribir_bpm_key") or args.sobrescribir_bpm_key
         from djhub.analyzer import rekordbox_keys as rbk
@@ -305,6 +315,8 @@ def main(argv=None):
                 n_cues += 1
                 v["escrito_vdj"] = {"cues": sorted((c[0], round(c[2], 3)) for c in cues)}
         backup = db.save()
+        if movidas:
+            vdj._guardar_pendientes([x for x in vdj.pendientes() if tuple(x) not in set(movidas)])
         flush(present)
         log(f"\nVirtualDJ actualizado: energía/género en {n_tags} canciones, hot cues en {n_cues}.")
         if n_tempo:

@@ -76,8 +76,9 @@ DEFAULTS = {
     "yt_candidates": 8,
     "parallel_downloads": 5,
     "notify_done": True,       # aviso de Windows al terminar un trabajo largo con la ventana en segundo plano
-    "yt_other_version": "review",   # "review" | "accept": aceptar version de YouTube de otra duracion (ej. video oficial)
+    "yt_umbral": 8.0,        # puntaje minimo (youtube.score) para bajar solo un equivalente que no es "exacta"
     "yt_max_diff_s": 120,
+    "yt_dur_max_s": 540,     # sin duracion de SoundCloud, un equivalente mas largo (s) no se baja solo
     "strip_patterns": [],
 }
 
@@ -837,14 +838,20 @@ class Cancelled(Exception):
 PROCS: set = set()          # yt-dlp en curso (para poder cancelarlos)
 
 
-def run_tracked(cmd):
-    """Como run_capture, pero se puede cortar con kill_downloads() (para Cancelar)."""
+def run_tracked(cmd, timeout=None):
+    """Como run_capture, pero se puede cortar con kill_downloads() (para Cancelar). Con `timeout` (s), se corta
+    al pasar ese tiempo y devuelve código 124."""
     kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
     pr = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
                           errors="replace", **kw)
     PROCS.add(pr)
     try:
-        out, err = pr.communicate()
+        try:
+            out, err = pr.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            pr.kill()
+            out, err = pr.communicate()
+            return subprocess.CompletedProcess(cmd, 124, out, (err or "") + f"\nsin respuesta en {timeout:.0f} s")
     finally:
         PROCS.discard(pr)
     return subprocess.CompletedProcess(cmd, pr.returncode, out, err)
@@ -957,20 +964,17 @@ def download_urls(urls: list, archive: Path, workers: int | None = None, on_star
             raise
 
 
-def search_one(sc: dict, accept_other: bool) -> dict:
+def search_one(sc: dict) -> dict:
     """Busca el equivalente de una cancion en YouTube (ver core/youtube.py). level: exacta | otra_version | dudosa | ninguna"""
     from djhub.core import youtube
-    return youtube.search(sc, accept_other)
+    return youtube.search(sc)
 
 
-def search_equivalents(failed: list, accept_other: bool | None = None) -> list:
-    if accept_other is None:
-        accept_other = C["cfg"].get("yt_other_version") == "accept"
+def search_equivalents(failed: list) -> list:
     out = []
     for sc in failed:
-        r = search_one(sc, accept_other)
-        tag = {"exacta": "ok", "otra_version": "otra version" + (" (aceptada)" if r["pick"] else " (a revision)"),
-               "dudosa": "dudoso (a revision)", "ninguna": "sin candidatos"}[r["level"]]
+        r = search_one(sc)
+        tag = ("ok" if r["level"] == "exacta" else "aceptada con marca") if r["pick"] else             ("sin candidatos" if r["level"] == "ninguna" else "dudoso (a revision)")
         say(f"  YT {tag}: {sc.get('artist', '')} {sc['title']}".replace("  ", " ", 1))
         out.append(r)
     return out
@@ -1007,21 +1011,23 @@ def session_path() -> Path:
 
 def stage_list(sources: list, name: str | None = None) -> dict:
     """Etapa 1: lista las canciones y lee sus metadatos (incluidas las con DRM). Guarda la sesion."""
-    urls, flat, pname, url_ids = [], {}, name, {}
+    urls, flat, pname, url_ids, fallos = [], {}, name, {}, []
     for src in [x.strip() for x in sources if x and x.strip()]:
         if Path(src).is_file():
             urls += [u.strip() for u in Path(src).read_text("utf-8").splitlines() if u.strip()]
             pname = pname or Path(src).stem
             continue
         say(f"Listando {src} ...")
-        r = run_tracked(ytdlp_cmd() + ["--flat-playlist", "--dump-single-json", "--no-warnings", src])
+        r = run_tracked(ytdlp_cmd() + ["--flat-playlist", "--dump-single-json", "--ignore-no-formats-error",
+                                       "--no-warnings", src])   # sin esto, una canción suelta con DRM da "null"
         try:
             j = json.loads(r.stdout)
         except Exception:
             j = None
         if not isinstance(j, dict):        # p. ej. una canción con DRM: yt-dlp responde "null"
             err = (r.stderr or "").strip().splitlines()
-            say(f"  ! yt-dlp no pudo leer {src}: {(err[-1] if err else 'sin respuesta')[:200]}")
+            fallos.append(re.sub(r"^ERROR:\s*(\[[^\]]*\]\s*)?", "", err[-1] if err else "sin respuesta")[:200])
+            say(f"  ! yt-dlp no pudo leer {src}: {fallos[-1]}")
             continue
         if "entries" in j:
             entries = [e for e in j["entries"] or [] if e]
@@ -1036,7 +1042,7 @@ def stage_list(sources: list, name: str | None = None) -> dict:
             say(f"  ! la playlist dice {j['playlist_count']} canciones pero se listaron {len(entries)}")
     urls = list(dict.fromkeys(urls))
     if not urls:
-        die("No se encontraron canciones en ese link (revisa el mensaje de yt-dlp arriba)")
+        die("No se encontraron canciones en ese link" + (f" (yt-dlp: {fallos[-1]})" if fallos else ""))
     pname = safe_name(pname or "playlist")
     work = C["work"] / pname
     work.mkdir(parents=True, exist_ok=True)
@@ -1073,7 +1079,21 @@ def stage_failed(session: dict) -> list:
     meta = load_meta()
     done = archived_ids(C["cfgdir"] / "descargadas.txt")
     yt_done = archived_ids(C["cfgdir"] / "descargadas_yt.txt")
-    covered = {v.get("id") for k, v in meta.items() if k in yt_done and v.get("id")}  # ya tienen equivalente de YouTube
+    ids = set(session["track_ids"])
+    cands = {k: v for k, v in meta.items() if k in yt_done and v.get("id") in ids}   # equivalentes de YouTube bajados
+    covered = set()
+    if cands:                          # solo cuentan si siguen en la bandeja o en la biblioteca (si no, se busca de nuevo)
+        inbox_ids = {file_id(p.name) for p in audio_files(C["inbox"])}
+        coll = None
+        for k, v in cands.items():
+            if k in inbox_ids:
+                covered.add(v["id"])
+                continue
+            coll = collection_index() if coll is None else coll
+            e = meta_entry(v) if v.get("title") else None   # el equivalente puede ser otra versión: misma canción y artista
+            if e and any(c["core"] == e["core"] and (not e["artists"] or not c["artists"] or e["artists"] & c["artists"])
+                         for c in coll):
+                covered.add(v["id"])
     return [meta[i] for i in session["track_ids"] if i in meta and i not in done and i not in covered]
 
 
@@ -1095,7 +1115,7 @@ def cmd_run(args):
     yt_ok = 0
     if failed and not args.no_youtube and not args.dry_run:
         say("Buscando equivalentes en YouTube...")
-        results = search_equivalents(failed, True if args.accept_other_version else None)
+        results = search_equivalents(failed)
         picks = [(r["sc"], r["pick"]) for r in results if r["pick"]]
         for r in results:
             if not r["pick"]:
@@ -1444,7 +1464,7 @@ def main(argv=None):
     s.add_argument("--name"); s.add_argument("--no-youtube", action="store_true"); s.add_argument("--keep-work", action="store_true")
     s.add_argument("--dry-run", action="store_true"); s.add_argument("--hard-delete", action="store_true")
     s.add_argument("--workers", type=int, help="descargas en paralelo (por defecto parallel_downloads de la config, 5)")
-    s.add_argument("--accept-other-version", action="store_true", help="aceptar version de YouTube de otra duracion (ej. video oficial)"); s.set_defaults(f=cmd_run)
+    s.set_defaults(f=cmd_run)
     s = sub.add_parser("process"); s.add_argument("--dry-run", action="store_true"); s.add_argument("--no-wait", action="store_true")
     s.add_argument("--hard-delete", action="store_true"); s.add_argument("--no-covers", action="store_true")
     s.set_defaults(f=lambda a: (setup(a.config), process(a.dry_run, not a.no_wait, a.hard_delete, not a.no_covers)))
