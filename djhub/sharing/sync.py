@@ -56,6 +56,7 @@ AUDIO_EXT = {".mp3", ".m4a", ".aac", ".opus", ".ogg", ".flac", ".wav", ".aiff", 
 AJUSTES = {
     "backend": "r2",              # "local" (carpeta, solo desarrollo) o "r2"
     "excluir": ["Propias"],       # carpetas que no se suben
+    "privadas": ["Propias"],      # carpetas que tampoco aparecen en tu organización publicada
     "auto_compartir": True,       # lo que termina de procesarse se sube solo
     "auto_bajar": False,          # baja solo lo nuevo de la nube
     "cada_min": 60,               # cada cuánto revisa la nube el vigilante
@@ -415,9 +416,22 @@ class Sharing:
             self.index.save()
         return out
 
-    def resumen_subida(self, excluir=None) -> dict:
-        """Para el paso 3 del asistente: cuánto se subiría y si cabe en el plan gratis."""
-        items = self._locales(excluir, con_hash=False)
+    def _que_falta(self, excluir, refrescar: bool = False) -> list[dict]:
+        """Elegibles con esas carpetas que todavía no están en la nube (por hash) ni en la cola de subida.
+        Sin `refrescar` usa la copia local del catálogo (la actualiza «comparar» y el vigilante)."""
+        nube = self.catalogo_nube(refrescar=refrescar)
+        with self.lock:
+            ya = {os.path.normcase(x) for x in self.est["pendientes"]}
+        out = []
+        for i in self._locales(excluir):
+            if i["hash"] not in nube and os.path.normcase(i["ruta"]) not in ya:
+                out.append(i)
+        return out
+
+    def resumen_subida(self, excluir=None, solo_faltan: bool = False, refrescar: bool = False) -> dict:
+        """Cuánto se subiría y si cabe en el plan gratis (paso 3 del asistente y «Carpetas que se suben»).
+        Con `solo_faltan` cuenta solo lo que no está ya en la nube (`refrescar`: catálogo de la nube al día, con red)."""
+        items = self._que_falta(excluir, refrescar) if solo_faltan else self._locales(excluir, con_hash=False)
         total = sum(i["size"] for i in items)
         carp: dict = {}
         for i in items:
@@ -506,7 +520,8 @@ class Sharing:
         self._exigir()
         nube = self.catalogo_nube(refrescar)
         desc = self.descartadas(refrescar)
-        locales = self._locales()
+        locales = self._locales(excluir=[])                 # «¿ya la tengo?» mira toda la biblioteca, también lo que no se sube
+        no_sube = {x.casefold() for x in self.ajustes()["excluir"]}
         tol = self._tol()
         por_hash = {i["hash"]: i for i in locales}
         pl, pn = _Pool(tol), _Pool(tol)
@@ -532,6 +547,8 @@ class Sharing:
             else:
                 para_bajar.append(fila_nube(m, "para_bajar"))
         for i in locales:
+            if i["carpeta"].casefold() in no_sube:
+                continue
             if i["hash"] in nube or pn.buscar(_entrada(i["artista"], i["titulo"], i["duracion"])):
                 continue
             solo_local.append({"hash": i["hash"], "artista": i["artista"], "titulo": i["titulo"],
@@ -586,11 +603,41 @@ class Sharing:
         """Igual, pero respeta el interruptor «Compartir automáticamente»."""
         return self.encolar_subida(rutas) if self.ajustes()["auto_compartir"] else 0
 
+    def al_mover(self, pares) -> int:
+        """Canciones movidas por DJ hub (ruta vieja, ruta nueva): las que pasan de una carpeta que no se sube a una
+        que sí se encolan como el compartir automático. Entre dos carpetas que ya se suben no se hace nada."""
+        if not self.configurado or not self.ajustes()["auto_compartir"]:
+            return 0
+        from djhub.analyzer import cache
+        c = cache.load()
+        norm = {os.path.normcase(k): v for k, v in c.items()}
+        nuevas = []
+        for old, new in pares:
+            old, new = Path(old), Path(new)
+            if os.path.normcase(str(old)) == os.path.normcase(str(new)):
+                continue
+            v = norm.get(os.path.normcase(str(new)))
+            if v is None:
+                continue
+            if self._carpeta_elegible(new, v) is not None and self._carpeta_elegible(old, v) is None:
+                nuevas.append(str(new))
+        return self.encolar_subida(nuevas) if nuevas else 0
+
     def encolar_biblioteca(self, excluir=None) -> int:
         """Primera subida: toda la biblioteca elegible. `excluir` (carpetas) se guarda como ajuste."""
         if excluir is not None:
             self.set_ajuste("excluir", list(excluir))
         return self.encolar_subida([i["ruta"] for i in self._locales(con_hash=False)])
+
+    def cambiar_carpetas(self, excluir) -> int:
+        """Guarda las carpetas que no se suben y encola lo que falta de las elegidas. No borra nada de la nube.
+        -> cuántas canciones entraron a la cola."""
+        if not self.puede_subir():
+            raise PermissionError("Tu rol solo permite escuchar: no puedes subir canciones")
+        excluir = [str(x) for x in excluir]
+        faltan = self._que_falta(excluir, refrescar=True) if self.configurado else []     # al guardar, la nube al día
+        self.set_ajuste("excluir", excluir)
+        return self.encolar_subida([i["ruta"] for i in faltan]) if faltan else 0
 
     def pausar(self):
         with self.lock:
@@ -768,7 +815,7 @@ class Sharing:
         from djhub.analyzer.library import ANALYSIS_VERSION
         nube = self.catalogo_nube(refrescar=False) or self.catalogo_nube()
         hashes = [h for h in dict.fromkeys(hashes)]                 # sin repetidos, en orden
-        locales = self._locales()
+        locales = self._locales(excluir=[])                 # tampoco se baja lo que ya está en una carpeta que no se sube
         tengo = {i["hash"] for i in locales}
         pool = _Pool(self._tol())
         for i in locales:
@@ -828,9 +875,10 @@ class Sharing:
         return f"usuarios/{limpiar_nombre(nombre)}/organizacion.json"
 
     def _org_local(self) -> dict:
-        """{hash: {carpeta, artista, titulo, duracion}} de mis canciones elegibles (sin excluidas ni técnicas)."""
+        """{hash: {carpeta, artista, titulo, duracion}} de toda mi biblioteca analizada: también lo que no subo, para
+        que el otro ordene como yo lo que ya tiene. Sin `privadas` ni carpetas técnicas."""
         out: dict = {}
-        for i in self._locales():
+        for i in self._locales(excluir=self.ajustes()["privadas"]):
             out.setdefault(i["hash"], {"carpeta": i["carpeta"], "artista": i["artista"], "titulo": i["titulo"],
                                        "duracion": round(float(i["duracion"] or 0), 2)})
         return out

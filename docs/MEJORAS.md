@@ -32,3 +32,11 @@ Cada entrada lleva *Hoy*, *Qué cambiar*, *Criterio de éxito* y un tamaño (chi
 **Qué cambiar** (chico): publicar por PC (`usuarios/<nombre>/organizacion-<pc>.json`) y que «Sincronizar con…» junte las de esa persona, o avisar al conectar un segundo PC.
 
 **Criterio de éxito:** con dos PCs, la organización publicada incluye las canciones de los dos.
+
+## Sharing: el foco no siempre vuelve a «Cambiar…»
+
+**Hoy:** al cerrar el diálogo «Carpetas que se suben», el foco vuelve al botón **Cambiar…** que lo abrió. Si el panel se repintó mientras el diálogo estaba abierto (el vigilante refresca Sharing), ese botón ya no existe y el foco cae al inicio de la vista.
+
+**Qué cambiar** (chico): al cerrar, si el botón guardado ya no está en el documento, buscar el nuevo **Cambiar…** por su id o clase y enfocarlo.
+
+**Criterio de éxito:** con teclado, tras cerrar el diálogo el foco siempre queda en **Cambiar…**.

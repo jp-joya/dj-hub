@@ -29,6 +29,18 @@ def compartir_auto(rutas):
         pass
 
 
+def compartir_al_mover(pares):
+    """Sharing: lo que DJ hub mueve de una carpeta que no se sube a una que sí, se encola para subir.
+    Nunca interrumpe el movimiento: cualquier fallo se ignora."""
+    try:
+        from djhub.sharing import sync
+        s = sync.instancia()
+        if s.configurado:
+            s.al_mover(list(pares))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 class Run:
     """Estado observable de una ejecución."""
 

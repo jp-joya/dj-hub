@@ -724,7 +724,9 @@ def sharing_api(method: str, path: str, q: dict, body: dict) -> dict:
             if name == "resumen_subida":
                 ex = q.get("excluir", [None])[0]
                 excluir = None if ex is None else [x.strip() for x in ex.split(",") if x.strip()]
-                return {"ok": True, **s.resumen_subida(excluir)}
+                solo = q.get("faltan", ["0"])[0] in ("1", "true")
+                fresca = q.get("refrescar", ["0"])[0] in ("1", "true")
+                return {"ok": True, **s.resumen_subida(excluir, solo_faltan=solo, refrescar=solo and fresca)}
             if name == "carpetas":
                 root, inbox = om.C["root"], om.C["inbox"].resolve()
                 return {"ok": True, "carpetas": sorted(
@@ -796,6 +798,13 @@ def sharing_api(method: str, path: str, q: dict, body: dict) -> dict:
                 n = 0
             else:
                 raise ValueError("Elige si subir todo o solo lo nuevo")
+            _sharing_ajuste_en_memoria("excluir", excluir)
+            return {"ok": True, "encoladas": n, "estado": s.estado()}
+        if name == "carpetas_subida":
+            excluir = body.get("excluir")
+            if not isinstance(excluir, list) or not all(isinstance(x, str) for x in excluir):
+                raise ValueError("Valor no válido")
+            n = s.cambiar_carpetas(excluir)
             _sharing_ajuste_en_memoria("excluir", excluir)
             return {"ok": True, "encoladas": n, "estado": s.estado()}
         if name == "subida":

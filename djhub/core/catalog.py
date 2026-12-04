@@ -435,6 +435,8 @@ def edit(path: str, ch: dict) -> dict:
             c.pop(key, None)
         c[str(dest)] = v
     acache.update(fn)
+    if dest != p:
+        pipeline.compartir_al_mover([(p, dest)])     # Sharing: de carpeta no subida a subida -> a la cola
     return {"ok": True, "path": str(dest)}
 
 

@@ -47,6 +47,7 @@
   "sharing": {
     "backend": "r2",
     "excluir": ["Propias"],
+    "privadas": ["Propias"],
     "auto_compartir": true,
     "auto_bajar": false,
     "cada_min": 60,

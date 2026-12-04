@@ -71,6 +71,16 @@ class Publicar(Base):
             self.assertTrue(ana.publicar_organizacion())
             self.assertEqual(len(self.org()["canciones"]), 2)
 
+    def test_incluye_lo_que_no_subo_pero_no_lo_privado(self):
+        with self.A:
+            self.A.cancion("Hard Techno", "Uno - Tema Uno")
+            self.A.cancion("Industrial", "Dos - No Subo", extra=b"dos")
+            self.A.cancion("Propias", "Yo - Mi Edit", extra=b"yo")
+            self.A.raw = {**self.A.raw, "sharing": {"excluir": ["Propias", "Industrial"]}}
+            self.assertTrue(self.motor(self.A, "Ana").publicar_organizacion())
+            carpetas = sorted(e["carpeta"] for e in self.org()["canciones"].values())
+            self.assertEqual(carpetas, ["Hard Techno", "Industrial"])
+
     def test_la_firma_sobrevive_al_reinicio(self):
         with self.A:
             self.A.cancion("Hard Techno", "Uno - Tema Uno")

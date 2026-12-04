@@ -1222,6 +1222,12 @@ def moved_cache(old: Path, new: Path):
     from djhub.analyzer import cache
     st = new.stat()
     cache.move(str(old), str(new), st.st_size, st.st_mtime)
+    if str(old) != str(new):
+        try:
+            from djhub.core import pipeline
+            pipeline.compartir_al_mover([(old, new)])    # Sharing: de carpeta no subida a subida -> a la cola
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def reclassify(dry=False):

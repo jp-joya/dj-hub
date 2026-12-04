@@ -102,7 +102,7 @@ La sesión principal (Opus) **interpreta, planea, delega, verifica e integra**. 
   - Break = 4 compases o más sin full.
   - «Stop» = el bajo cae más de 20 dB, aunque sea 1 compás.
   - Todo se alinea a compases y frases.
-- **Grid**: se usa el de VirtualDJ si encaja con el audio. Si no, uno propio: barrido de 95 a 205 BPM, con preferencia por ~145 y por BPM enteros.
+- **Grid**: se usa el de VirtualDJ si encaja con el audio. Si no, uno propio: barrido de 95 a 205 BPM, con preferencia por ~145 y por BPM enteros; duplica (medio tiempo) solo si el bombo también pega en los medios pulsos.
 - **Energía** (1–10): combina BPM percibido, volumen, densidad de percusión, brillo, distorsión y proporción de kick. Se calibra contra la biblioteca para que dé una distribución en campana.
 - **Género**: MAEST (`mtg-upf/discogs-maest-30s-pw-73e-ts`, 400 estilos de Discogs) sobre ventanas de 30 s en los drops. El extractor de espectrograma está replicado en `genre.py`, sin código remoto. Licencia CC BY-NC-SA: **uso no comercial**.
 - **8 hot cues con nombre**, siempre en el mismo pad: 1 Intro, 2 Entrada, 3 Break 1, 4 Drop 1, 5 Break 2, 6 Drop 2, 7 Drop 3, 8 Outro (16 compases antes del final del kick).

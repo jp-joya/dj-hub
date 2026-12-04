@@ -390,6 +390,32 @@ class Motor(unittest.TestCase):
             ana.set_ajuste("auto_compartir", False)
             self.assertEqual(ana.encolar_subida_auto([str(nueva)]), 0)
 
+    def test_al_mover_encola_solo_de_no_subida_a_subida(self):
+        with self.A:
+            ana = self.motor(self.A, "Ana")
+            ana.set_ajuste("excluir", ["Sin clasificar", "Propias"])
+            a = self.A.cancion("Sin clasificar", "Artista Uno - Tema Uno", dur=200)
+            b = self.A.cancion("Acid", "Artista Dos - Tema Dos", dur=210, extra=b"b")
+            ana.pausar()                                                    # no sube de verdad: solo cuenta la cola
+
+            def mover(origen, carpeta):
+                dest = self.A.musica / carpeta / origen.name
+                dest.parent.mkdir(exist_ok=True)
+                origen.replace(dest)
+                cache.move(str(origen), str(dest), dest.stat().st_size, dest.stat().st_mtime)
+                return dest
+            nb = mover(b, "Hard Techno")                                    # entre dos carpetas que se suben
+            self.assertEqual(ana.al_mover([(b, nb)]), 0)
+            na = mover(a, "Reggaeton")                                      # de excluida a no excluida
+            self.assertEqual(ana.al_mover([(a, na)]), 1)
+            self.assertEqual(ana.estado()["subida"]["restantes"], 1)
+            n2 = mover(na, "Propias")                                       # hacia una excluida
+            self.assertEqual(ana.al_mover([(na, n2)]), 0)
+            n3 = mover(n2, "Sin clasificar")
+            ana.set_ajuste("auto_compartir", False)
+            n4 = mover(n3, "Reggaeton")
+            self.assertEqual(ana.al_mover([(n3, n4)]), 0)                   # con compartir automático apagado
+
     def test_bajar_descartar_y_saltar(self):
         self.subir_todo_de_ana()
         with self.B:
@@ -444,6 +470,23 @@ class Motor(unittest.TestCase):
             self.assertEqual(sync.es_repetida(sync._entrada("A", "T", 100), sync._entrada("A", "T", 103), 2), False)
             self.assertEqual(sync.es_repetida(sync._entrada("A", "T", 100), sync._entrada("A", "T", 103), 5), True)
             self.assertTrue(h)
+
+    def test_lo_que_tengo_en_carpetas_que_no_subo_no_se_ofrece_para_bajar(self):
+        self.subir_todo_de_ana()
+        with self.B:
+            p = self.B.musica / "Industrial" / "Artista Uno - Tema Uno.m4a"            # la misma, en una carpeta que no sube
+            p.parent.mkdir(parents=True)
+            p.write_bytes(self.p1.read_bytes())
+            st = p.stat()
+            cache.merge({str(p): {"duracion": 200, "bpm": 150.0, "energia": 7, "version": 3,
+                                  "size": st.st_size, "mtime": st.st_mtime}})
+            self.B.cancion("Industrial", "Solo Mia - Excluida", dur=150, extra=b"mia")
+            beto = self.motor(self.B, "Beto", sharing={"excluir": ["Industrial"]})
+            r = beto.comparar()
+            self.assertEqual((r["contadores"]["en_ambos"], r["contadores"]["para_bajar"], r["contadores"]["solo_local"]),
+                             (1, 1, 0))                                          # lo excluido no cuenta para subir
+            h1 = hashlib.sha256(self.p1.read_bytes()).hexdigest()
+            self.assertEqual(beto.bajar([h1])["saltadas"], 1)                    # y no se baja repetida
 
     def test_nombre_ocupado_va_con_compartida(self):
         self.subir_todo_de_ana()
@@ -572,6 +615,36 @@ class Motor(unittest.TestCase):
             r = ana.resumen_subida()
             self.assertEqual((r["canciones"], r["cabe_gratis"], r["costo_mensual_usd"]), (1, True, 0))
             self.assertEqual(ana.resumen_subida(excluir=[])["canciones"], 2)
+
+    def test_resumen_solo_faltan_no_cuenta_lo_ya_subido(self):
+        ana, _ = self.subir_todo_de_ana()                              # subió Hard Techno y Psytrance; Propias queda fuera
+        with self.A:
+            ana.comparar(refrescar=True)                               # pone al día la copia local de la nube
+            self.assertEqual(ana.resumen_subida(excluir=[])["canciones"], 3)       # sin filtro: todo lo elegible
+            r = ana.resumen_subida(excluir=[], solo_faltan=True)
+            self.assertEqual(r["canciones"], 1)                        # solo «Propias»; lo subido no cuenta
+            self.assertEqual(list(r["por_carpeta"]), ["Propias"])
+            self.assertEqual(ana.resumen_subida(solo_faltan=True)["canciones"], 0)
+
+    def test_cambiar_carpetas_encola_solo_lo_que_falta(self):
+        ana, _ = self.subir_todo_de_ana()
+        with self.A:
+            self.assertEqual(ana.cambiar_carpetas(["Acid"]), 1)        # se quita la exclusión de Propias
+            self.assertEqual(ana.ajustes()["excluir"], ["Acid"])
+            self.assertTrue(ana.esperar_subida())
+            self.assertEqual(len(self.nube.list("canciones/")), 3)
+            self.assertEqual(ana.cambiar_carpetas(["Acid"]), 0)        # ya no falta nada
+            self.assertEqual(ana.cambiar_carpetas(["Acid", "Propias", "Psytrance"]), 0)   # excluir no borra ni encola
+            self.assertEqual(len(self.nube.list("canciones/")), 3)
+            self.assertEqual(ana.ajustes()["excluir"], ["Acid", "Propias", "Psytrance"])
+
+    def test_cambiar_carpetas_listener_no_puede(self):
+        with self.A:
+            self.A.cancion("Hard Techno", "A - Uno", dur=1)
+            lis = self.motor(self.A, "Ana", rol="listener")
+            with self.assertRaises(PermissionError):
+                lis.cambiar_carpetas([])
+            self.assertEqual(lis.ajustes()["excluir"], ["Propias"])
 
     def test_ajustes_por_defecto_y_guardado(self):
         with self.A:

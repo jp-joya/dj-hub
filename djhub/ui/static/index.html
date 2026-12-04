@@ -1007,6 +1007,8 @@ button.kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .sh-tgls { display: flex; flex-wrap: wrap; gap: var(--s4); margin-top: var(--s4); }
 .sh-tgl { display: grid; gap: var(--s1); max-width: 340px; }
 .sh-tgl small { color: var(--faint); font-size: 12px; padding-left: var(--s2); }
+.sh-carp { display: flex; align-items: center; gap: var(--s3); max-width: none; }
+.sh-carp .sub { color: var(--muted); font-size: 13px; font-family: var(--font-mono); }
 .sh-skel { height: 64px; border-radius: var(--radius); background: var(--surface-2); margin-bottom: var(--s3); }
 .sh-row-bad { color: var(--bad); }
 .lib-table th[aria-sort] { color: var(--text); }
@@ -4240,7 +4242,28 @@ function shRenderTgls() {
   const T = [["auto_compartir", "Compartir automáticamente", can ? "Lo que termina de analizarse se sube solo." : "Con el rol Listener no puedes subir.", !can],
     ["auto_bajar", "Bajar automáticamente lo nuevo", "DJ hub baja solo lo que suban los demás y te avisa.", false],
     ["ver_sugerencias", "Ver ediciones de otros como sugerencia", "Al editar una canción verás lo que otros cambiaron.", false]];
-  setHtml($("sh-tgls"), T.map(([k, l, h, dis]) => `<div class="sh-tgl">${tgl(`<input type="checkbox" ${a[k] ? "checked" : ""} ${dis ? "disabled" : ""} onchange="shAjuste('${k}',this)">`, l)}<small>${h}</small></div>`).join(""));
+  if (shCarp === null) { shCarp = []; api("/api/sharing/carpetas").then(r => { if (r.ok !== false) { shCarp = shCarpNombres(r); shRenderTgls(); } else shCarp = null; }); }
+  const ex = new Set(((a.excluir) || []).map(x => String(x).toLowerCase())), tot = shCarp.length, n = shCarp.filter(c => !ex.has(c.toLowerCase())).length;
+  const carp = `<div class="sh-tgl sh-carp"><span id="sh-carp-t">Carpetas que se suben</span>${tot ? `<span class="sub">${n} de ${tot}</span>` : ""}
+    <button class="btn btn-ghost btn-sm" ${can && tot ? "" : "disabled"} ${can ? "" : 'title="Con el rol Listener no puedes subir"'} aria-describedby="sh-carp-t" onclick="shCarpetas(this)">Cambiar…</button></div>`;
+  setHtml($("sh-tgls"), T.map(([k, l, h, dis]) => `<div class="sh-tgl">${tgl(`<input type="checkbox" ${a[k] ? "checked" : ""} ${dis ? "disabled" : ""} onchange="shAjuste('${k}',this)">`, l)}<small>${h}</small></div>`).join("") + carp);
+}
+let shCarp = null;
+const shCarpNombres = r => (r.carpetas || []).map(x => typeof x === "string" ? x : x.nombre || x.carpeta).filter(Boolean);
+async function shCarpetas(btn) {
+  const r = await api("/api/sharing/carpetas");
+  if (r.ok === false) return shFail(r);
+  const lista = shCarpNombres(r), a = (SH && SH.est.ajustes) || {}, ex = new Set((a.excluir || []).map(x => String(x).toLowerCase()));
+  shCarp = lista;
+  const excl = new Set(lista.filter(c => ex.has(c.toLowerCase())));
+  shOpener = btn;
+  shOpen("carpetas", {carpetas: lista, excl, ini: new Set(excl), counts: {}, res: null, resErr: ""});
+  shOpener = btn;
+  shResumen(true);
+  const t = await api("/api/sharing/resumen_subida?faltan=1&excluir=");      // cuánto falta en cada carpeta, también las que no subes
+  if (!W || W.kind !== "carpetas" || t.ok === false) return;
+  for (const [n, v] of Object.entries(t.por_carpeta || {})) W.counts[n] = v.canciones;
+  if ($("sh-fold")) $("sh-fold").innerHTML = shFoldHtml();
 }
 async function shAjuste(k, el) {
   const v = el.checked, r = await api("/api/sharing/ajuste", {clave: k, valor: v});
@@ -4318,7 +4341,7 @@ const shSteps = (st, n) => `<div class="steps" role="img" aria-label="Paso ${st}
 const shErrLine = t => `<div class="sh-chk" id="sh-err" role="alert">${t ? `<span class="chip bad">${esc(t)}</span>` : ""}</div>`;
 function renderShModal() {
   if (!W) return;
-  ({crear: shRenderCrear, unirse: shRenderUnirse, invitar: shRenderInvitar, miembros: shRenderMiembros, ask: shRenderAsk, sincronizar: shRenderSync})[W.kind]();
+  ({crear: shRenderCrear, unirse: shRenderUnirse, invitar: shRenderInvitar, miembros: shRenderMiembros, ask: shRenderAsk, sincronizar: shRenderSync, carpetas: shRenderCarpetas})[W.kind]();
 }
 document.addEventListener("keydown", e => {
   if (!$("shmodal").classList.contains("open")) return;
@@ -4430,9 +4453,12 @@ async function shCrear(btn) {
   W.excl = new Set(W.carpetas.filter(x => /^propias$/i.test(x)));
   W.step = 3; renderShModal(); shResumen(true);
 }
+// Lista con casillas de «Carpetas que se suben»: la usan el paso 3 del asistente y el diálogo «Cambiar…» del panel
+const shEn3 = () => !!W && ((W.kind === "crear" && W.step === 3) || W.kind === "carpetas");
 function shFoldHtml() {
   if (W.modo === "nuevo" || !W.carpetas.length) return "";
-  return `<div class="sh-sec" id="sh-fold-t">Carpetas que se suben</div><div class="sh-folders" role="group" aria-labelledby="sh-fold-t">${W.carpetas.map((n, i) => `<label class="opt"><input type="checkbox" ${W.excl.has(n) ? "" : "checked"} onchange="shExcl(${i},this.checked)"><span>${esc(n)}</span>${W.counts[n] != null ? `<span class="sub">${nf(W.counts[n])}</span>` : ""}</label>`).join("")}</div>`;
+  const dlg = W.kind === "carpetas";
+  return `${dlg ? "" : '<div class="sh-sec" id="sh-fold-t">Carpetas que se suben</div>'}<div class="sh-folders" role="group" aria-labelledby="${dlg ? "sh-title" : "sh-fold-t"}">${W.carpetas.map((n, i) => `<label class="opt"><input type="checkbox" ${W.excl.has(n) ? "" : "checked"} onchange="shExcl(${i},this.checked)"><span>${esc(n)}</span>${W.counts[n] != null && (!dlg || W.counts[n] > 0) ? `<span class="sub">${dlg ? nf(W.counts[n]) + " por subir" : nf(W.counts[n])}</span>` : ""}</label>`).join("")}</div>`;
 }
 function shModo(m) { W.modo = m; $("sh-fold").innerHTML = shFoldHtml(); shUi3(); }
 function shExcl(i, on) { const n = W.carpetas[i]; on ? W.excl.delete(n) : W.excl.add(n); W.res = null; shUi3(); shResumen(); }
@@ -4440,22 +4466,46 @@ function shResumen(now) {
   clearTimeout(shResT);
   const go = async () => {
     const ex = [...W.excl], key = ex.join("|");
-    const r = await api("/api/sharing/resumen_subida?excluir=" + encodeURIComponent(ex.join(",")));
-    if (!W || W.kind !== "crear" || W.step !== 3 || key !== [...W.excl].join("|")) return;
+    const dlg = W.kind === "carpetas";
+    const r = await api("/api/sharing/resumen_subida?excluir=" + encodeURIComponent(ex.join(",")) + (dlg ? "&faltan=1" + (W.nubeOk ? "" : "&refrescar=1") : ""));
+    if (dlg && r.ok !== false && W) W.nubeOk = true;      // la nube se pide al día una sola vez por diálogo
+    if (!shEn3() || (W.kind === "carpetas") !== dlg || key !== [...W.excl].join("|")) return;
     if (r.ok === false) { W.res = null; W.resErr = shMsg(shErrInfo(r)); } else {
       W.res = r; W.resErr = "";
-      for (const [n, v] of Object.entries(r.por_carpeta || {})) W.counts[n] = v.canciones;
-      for (const n of W.carpetas) if (!W.excl.has(n) && W.counts[n] == null) W.counts[n] = 0;
-      if ($("sh-fold") && W.modo === "todo") { const sc = $("sh-fold").querySelector(".sh-folders"), t = sc ? sc.scrollTop : 0; $("sh-fold").innerHTML = shFoldHtml(); const n = $("sh-fold").querySelector(".sh-folders"); if (n) n.scrollTop = t; }
+      if (!dlg) {                                         // en el diálogo los conteos ya vienen de todas las carpetas
+        for (const [n, v] of Object.entries(r.por_carpeta || {})) W.counts[n] = v.canciones;
+        for (const n of W.carpetas) if (!W.excl.has(n) && W.counts[n] == null) W.counts[n] = 0;
+      }
+      if ($("sh-fold") && W.modo !== "nuevo") {
+        const sc = $("sh-fold").querySelector(".sh-folders"), t = sc ? sc.scrollTop : 0;
+        const fi = [...$("sh-fold").querySelectorAll("input")].indexOf(document.activeElement);       // el foco no se pierde al repintar
+        $("sh-fold").innerHTML = shFoldHtml();
+        const n = $("sh-fold").querySelector(".sh-folders"); if (n) n.scrollTop = t;
+        if (fi >= 0) { const c = $("sh-fold").querySelectorAll("input")[fi]; if (c) c.focus({preventScroll: true}); }
+      }
     }
     shUi3();
   };
   now ? go() : (shResT = setTimeout(go, 250));
 }
 function shUi3() {
-  if (!W || W.kind !== "crear" || W.step !== 3) return;
+  if (!shEn3()) return;
   const r = W.res;
   let html;
+  if (W.kind === "carpetas") {
+    const usd = r && (r.costo_mensual_usd || 0).toLocaleString("es", {maximumFractionDigits: 2});
+    html = W.resErr ? `<div class="sh-box"><span class="chip bad">${esc(W.resErr)}</span></div>`
+      : !r ? `<div class="sh-box" aria-busy="true"><div class="sh-sub">Contando tus canciones…</div></div>`
+      : !r.canciones ? `<div class="sh-box"><b>No hay nada nuevo que subir</b></div>`
+      : `<div class="sh-box"><b>Se suben ${nf(r.canciones)} ${r.canciones === 1 ? "canción" : "canciones"} · ${fmtSize(r.bytes)}</b>
+        ${r.cabe_gratis ? '<span class="chip ok">Cabe en el plan gratis</span>' : `<span class="chip warn">Pasa los 10 GB: unos US$ ${usd} al mes</span>`}</div>`;
+    $("sh-sum").innerHTML = html;
+    const go = $("sh-go"), n = r && !W.resErr ? r.canciones : 0;
+    if (go && !go.classList.contains("is-loading")) go.textContent = n ? `Guardar y subir ${nf(n)}` : "Guardar";
+    const quit = [...W.excl].some(c => !W.ini.has(c));
+    $("sh-quit").textContent = quit ? "Lo que ya subiste se queda en la nube." : "";
+    return;
+  }
   if (W.modo === "nuevo") html = `<div class="sh-box"><b>Solo lo nuevo desde hoy</b><div class="sh-sub">No se sube lo que ya tienes. Desde hoy se sube lo que descargues y analices.</div></div>`;
   else if (W.resErr) html = `<div class="sh-box"><span class="chip bad">${esc(W.resErr)}</span></div>`;
   else if (!r) html = `<div class="sh-box" aria-busy="true"><div class="sh-sub">Contando tus canciones…</div></div>`;
@@ -4476,6 +4526,27 @@ async function shEmpezar(btn) {
   shClose(true); shProg = null;
   toast(W === null && r.encoladas === 0 ? "Listo. Se subirá lo nuevo que proceses" : "Subiendo en segundo plano. Puedes seguir usando DJ hub");
   await refresh(); loadShare();
+}
+// ---- carpetas que se suben (desde el panel)
+function shRenderCarpetas() {
+  shSet(`<h2 id="sh-title">Carpetas que se suben</h2>
+    <div id="sh-sum" aria-live="polite"></div>
+    <div id="sh-fold">${shFoldHtml()}</div>
+    <p class="sh-help" id="sh-quit" aria-live="polite"></p>${shErrLine("")}
+    <div class="modal-foot"><button class="btn btn-ghost btn-sm" onclick="shClose(true)">Cancelar</button>
+    <button class="btn btn-primary btn-sm" id="sh-go" onclick="shGuardarCarpetas(this)">Guardar</button></div>`);
+  shUi3(); shFocus(".sh-folders input");
+}
+async function shGuardarCarpetas(btn) {
+  const n = W.res && !W.resErr ? W.res.canciones : 0;
+  btn.setAttribute("aria-busy", "true");
+  const r = await withLoading(btn, "Guardando…", () => api("/api/sharing/carpetas_subida", {excluir: [...W.excl]}));
+  btn.removeAttribute("aria-busy");
+  if (!W) return;
+  if (r.ok === false) { $("sh-err").innerHTML = `<span class="chip bad">${esc(shMsg(shErrInfo(r)))}</span>`; shUi3(); return; }
+  shClose(true); shProg = null;
+  toast(n ? "Subiendo en segundo plano" : "Guardado");
+  refresh(); loadShare();
 }
 // ---- unirse (2 pasos)
 function shRenderUnirse() {

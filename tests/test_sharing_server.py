@@ -153,6 +153,13 @@ class SharingServidor(unittest.TestCase):
         self.assertEqual(c["contadores"]["en_ambos"], 2)
         self.assertEqual(server.get_state()["sharing"]["contadores"]["nube"], 2)
         self.assertEqual(self.get("/api/sharing")["comparar"]["contadores"]["en_ambos"], 2)
+        # cambiar las carpetas que se suben: solo falta lo de la carpeta que se agrega
+        self.assertEqual(self.get("/api/sharing/resumen_subida?excluir=&faltan=1")["canciones"], 1)
+        self.assertFalse(self.post("/api/sharing/carpetas_subida", {"excluir": "Propias"})["ok"])
+        self.assertEqual(self.get("/api/sharing/resumen_subida?excluir=Propias&faltan=1")["canciones"], 0)
+        cs = self.post("/api/sharing/carpetas_subida", {"excluir": ["Propias"]})     # sin cambios: no hay nada nuevo
+        self.assertTrue(cs["ok"] and cs["encoladas"] == 0, cs)
+        self.assertEqual(self.get("/api/sharing")["ajustes"]["excluir"], ["Propias"])
         # invitar y decodificar
         inv = self.post("/api/sharing/invitar", {"rol": "producer", "es_para_mi": False, "nombre": "Beto"})
         self.assertTrue(inv["ok"] and inv["codigo"].startswith("djhub1:"))

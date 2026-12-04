@@ -21,7 +21,9 @@ FULL_DB = 5          # compás 'full' = bajo a menos de 5 dB del nivel típico d
 STOP_DB = 20         # compás 'stop' = bajo 20 dB por debajo (marca de drop aunque sea 1 compás)
 OUTRO_BARS = 16      # cue de salida: 16 compases antes de que se acabe el kick
 BPM_MIN, BPM_MAX = 95, 205   # hi-tech psy llega a ~200
-BPM_REAL_MIN = 115           # por debajo casi siempre es medio tiempo (hardcore/uptempo a 180-220): se duplica
+BPM_REAL_MIN = 115           # por debajo puede ser medio tiempo (hardcore/uptempo a 180-220), pero solo se duplica si el bombo lo confirma
+MEDIO_PULSO_MIN = 0.5        # graves en los medios pulsos / en los pulsos: menos que esto = el doble está vacío a medias (dembow)
+MEDIO_PULSO_MIN_EXT = 0.7    # con el grid de VirtualDJ se pide evidencia más clara para duplicar
 
 
 def _band(S, freqs, lo, hi):
@@ -46,6 +48,19 @@ def _grid_scores(env, fps, period, nphase=48):
     sc = env[idx].mean(axis=1) / (env.mean() + 1e-9)
     i = int(np.argmax(sc))
     return float(sc[i]), float(ph[i])
+
+
+def _medios_pulsos(sig, fps, period):
+    """Cuánto pega `sig` (flujo de graves) en los medios pulsos de un grid lento respecto a sus pulsos:
+    ~1 = el doble de tempo tiene un golpe en cada pulso (hardcore a 200), ~0,4 o menos = la mitad de los
+    pulsos del doble están vacíos (dembow a 97, no a 194)."""
+    _, ph = _grid_scores(sig, fps, period, nphase=96)
+    k = np.arange(int(sig.size / fps / period))
+
+    def at(off):
+        c = np.rint((ph + off + k * period) * fps).astype(int)
+        return np.max([sig[np.clip(c + d, 0, sig.size - 1)] for d in (-1, 0, 1)], axis=0)
+    return float(at(period / 2).mean() / (at(0).mean() + 1e-9))
 
 
 def _best_near(env, fps, bpm, rel=0.015, step=0.01):
@@ -133,10 +148,26 @@ def analyze(y, grid=None):
     full_flux = librosa.onset.onset_strength(S=librosa.power_to_db(S), sr=SR)
     env = (low_flux / (low_flux.max() + 1e-9)) * (full_flux / (full_flux.max() + 1e-9))
     period, anchor, fuente, aviso = fit_grid(env, full_flux, fps, ext=grid)
-    while 60.0 / period < BPM_REAL_MIN:      # medio tiempo -> tempo real (el anchor sigue siendo un "1")
-        period /= 2
-        fuente, aviso = "propio", f"BPM duplicado (medio tiempo detectado): {60.0 / period:.2f}"
-        fit_grid.perceived_bpm = 60.0 / period
+    # Octava: el bajo decide si es medio tiempo. Solo se duplica (o se deja el doble) si el bombo
+    # también pega en los medios pulsos.
+    bpm = 60.0 / period
+    if bpm < BPM_REAL_MIN:
+        minimo = MEDIO_PULSO_MIN_EXT if fuente == "externo" else MEDIO_PULSO_MIN
+        if _medios_pulsos(low_flux, fps, period) >= minimo:   # medio tiempo -> tempo real (el anchor sigue siendo un "1")
+            period /= 2
+            fuente, aviso = "propio", f"BPM duplicado (medio tiempo detectado): {60.0 / period:.2f}"
+            fit_grid.perceived_bpm = 60.0 / period
+        elif fuente == "externo":
+            fit_grid.perceived_bpm = bpm   # se queda el tempo de VirtualDJ, no la octava que prefería el prior
+    elif fuente == "propio" and bpm >= 2 * BPM_MIN:
+        slow = period * 2
+        if _medios_pulsos(low_flux, fps, slow) < MEDIO_PULSO_MIN:   # el doble elegido por el prior no se sostiene
+            period = slow
+            anchor = _grid_scores(env, fps, period, nphase=96)[1] - ONSET_LAG
+            if grid:
+                anchor += round((grid[1] - anchor) / period) * period
+            aviso = f"BPM a medio tiempo (el bombo no pega en cada pulso): {60.0 / period:.2f}"
+            fit_grid.perceived_bpm = 60.0 / period
     own_grid = fuente == "propio" and grid is None
 
     # beats en todo el track (el anchor puede ser negativo o estar a la mitad)
