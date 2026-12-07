@@ -13,6 +13,8 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from djhub.config import reemplazar as _reemplazar
+
 KEEP_BACKUPS = 10
 
 
@@ -211,7 +213,7 @@ class VdjDatabase:
         with open(tmp, "wb") as f:  # VirtualDJ usa saltos de línea de Windows
             f.write(text.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
         ET.parse(tmp)  # validar antes de reemplazar
-        os.replace(tmp, self.path)
+        _reemplazar(tmp, self.path)
         return bdir / f"database-{stamp}.xml"
 
 
@@ -236,7 +238,7 @@ def _guardar_pendientes(pares):
         return
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(pares, ensure_ascii=False), "utf-8")
-    os.replace(tmp, p)
+    _reemplazar(tmp, p)
 
 
 def _juntar(viejos, nuevos):

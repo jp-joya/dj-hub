@@ -134,6 +134,7 @@ La sesión principal (Opus) **interpreta, planea, delega, verifica e integra**. 
 - Entorno: `setup.bat` crea `.venv` e instala dependencias; `djhub.bat` abre la app.
 - Pruebas: `.venv\Scripts\python -m unittest discover -s tests` (con `PYTHONUTF8=1`). pytest no está instalado en el `.venv`. Una prueba que importe el servidor o Sharing pone `DJHUB_SIN_AVISOS=1` al inicio del archivo: si no, los trabajos terminados lanzan avisos reales de Windows.
 - Si cambias el matching de YouTube, agrega el caso a `tests/fixtures/youtube_cases.json`.
+- Para reemplazar un archivo (escritura atómica) usa `config.reemplazar(tmp, destino)`, no `os.replace`: en Windows el destino puede estar abierto un instante por otro hilo o el antivirus y falla con «Acceso denegado».
 - Nada de rutas ni nombres personales en el código: lo configurable va en `config.example.json`.
 - Nunca borrar música: lo descartado va a `_papelera/`. Lo editado a mano no lo pisa un reanálisis.
 - Commits pequeños, en español, uno por cambio.

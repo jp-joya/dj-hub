@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -415,6 +416,19 @@ class Motor(unittest.TestCase):
             ana.set_ajuste("auto_compartir", False)
             n4 = mover(n3, "Reggaeton")
             self.assertEqual(ana.al_mover([(n3, n4)]), 0)                   # con compartir automático apagado
+
+    def test_si_falla_al_guardar_el_analisis_no_se_repite_la_bajada(self):
+        self.subir_todo_de_ana()
+        with self.B:
+            beto = self.motor(self.B, "Beto")
+            hs = [f["hash"] for f in beto.comparar()["para_bajar"]]
+            with mock.patch.object(cache, "merge", side_effect=PermissionError(5, "Acceso denegado")):
+                res = beto.bajar(hs)
+            self.assertEqual((res["bajadas"], len(res["errores"])), (0, 2))          # no corta la tanda
+            res = beto.bajar(hs)                                                   # reintento: registra lo ya bajado
+            self.assertEqual((res["bajadas"], res["errores"]), (2, []))
+            nombres = sorted(p.name for p in (self.B.musica / "Sin clasificar").iterdir())
+            self.assertEqual(nombres, ["Artista Dos - Tema Dos (Remix).m4a", "Artista Uno - Tema Uno.m4a"])   # sin «(compartida)»
 
     def test_bajar_descartar_y_saltar(self):
         self.subir_todo_de_ana()

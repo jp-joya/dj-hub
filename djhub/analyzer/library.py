@@ -68,7 +68,7 @@ def save_json(p, data):
     p = Path(p)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, p)
+    hubcfg.reemplazar(tmp, p)
 
 
 def list_audio(root, exclude):

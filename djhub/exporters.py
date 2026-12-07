@@ -130,7 +130,7 @@ def rekordbox_xml(root: Path, tracks: list[tuple[Path, dict]], out: Path) -> Pat
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
     tmp.write_bytes(b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(dj, encoding="utf-8") + b"\n")
-    os.replace(tmp, out)
+    hubcfg.reemplazar(tmp, out)
     return out
 
 

@@ -4,6 +4,8 @@ Las claves son rutas con '/', por ejemplo `canciones/<hash>.m4a` o `usuarios/ana
 """
 from __future__ import annotations
 
+from djhub.config import reemplazar as _reemplazar
+
 import json
 import os
 from pathlib import Path
@@ -107,7 +109,7 @@ class LocalStorage(Storage):
         try:
             with open(tmp, "wb") as f:
                 escribir(f)
-            os.replace(tmp, dest)
+            _reemplazar(tmp, dest)
         finally:
             tmp.unlink(missing_ok=True)
 

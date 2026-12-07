@@ -159,7 +159,7 @@ def folder_options():
 def save_raw():
     tmp = C["cfg_path"].with_suffix(".tmp")
     tmp.write_text(json.dumps(C["raw"], ensure_ascii=False, indent=2), "utf-8")
-    os.replace(tmp, C["cfg_path"])
+    hubcfg.reemplazar(tmp, C["cfg_path"])
 
 
 def genre_by_folder(folder):

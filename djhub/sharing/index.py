@@ -70,5 +70,5 @@ class Index:
                 return
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(self.data, ensure_ascii=False), "utf-8")
-            os.replace(tmp, self.path)
+            hubcfg.reemplazar(tmp, self.path)
             self.dirty = 0

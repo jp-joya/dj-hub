@@ -32,6 +32,21 @@ def base_dir(raw: dict) -> Path:
     return Path(raw.get("base_dir") or raw.get("music_root") or ".").expanduser()
 
 
+def reemplazar(tmp, dest):
+    """`os.replace` que aguanta a Windows: si otro hilo, el antivirus o el indexador tiene abierto el
+    destino un instante, falla con «Acceso denegado» (WinError 5/32). Se reintenta unos segundos."""
+    import time
+    espera = 0.05
+    for _ in range(12):                                  # ~4 s en total
+        try:
+            os.replace(tmp, dest)
+            return
+        except PermissionError:
+            time.sleep(espera)
+            espera = min(espera * 2, 0.5)
+    os.replace(tmp, dest)                                # último intento: si falla, que se vea el error
+
+
 def load_raw(default=None):
     p = config_path()
     if not p.exists():
@@ -44,7 +59,7 @@ def save_raw(raw: dict):
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(raw, ensure_ascii=False, indent=2), "utf-8")
-    os.replace(tmp, p)
+    reemplazar(tmp, p)
 
 
 def example() -> dict:

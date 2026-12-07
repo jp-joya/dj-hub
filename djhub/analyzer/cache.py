@@ -75,7 +75,7 @@ def save(cache: dict, p: Path | None = None):
         _backup(p)
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, p)
+        hubcfg.reemplazar(tmp, p)
 
 
 def update(fn, p: Path | None = None):

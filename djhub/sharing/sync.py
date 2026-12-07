@@ -144,7 +144,7 @@ def guardar_conexion(conn: dict):
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(conn, ensure_ascii=False, indent=2), "utf-8")
-    os.replace(tmp, p)
+    hubcfg.reemplazar(tmp, p)
 
 
 def credenciales(conn: dict) -> dict:
@@ -357,7 +357,7 @@ class Sharing:
         with self.lock:
             tmp = self._p_estado.with_suffix(".tmp")
             tmp.write_text(json.dumps(self.est, ensure_ascii=False), "utf-8")
-            os.replace(tmp, self._p_estado)
+            hubcfg.reemplazar(tmp, self._p_estado)
 
     def estado(self) -> dict:
         """Para `get_state` del servidor: serializable y sin tocar la red."""
@@ -484,7 +484,7 @@ class Sharing:
         nube["espacio"] = sum(c["size"] for c in canciones.values()) + sum(analisis.values())
         tmp = self._p_nube.with_suffix(".tmp")
         tmp.write_text(json.dumps(nube, ensure_ascii=False), "utf-8")
-        os.replace(tmp, self._p_nube)
+        hubcfg.reemplazar(tmp, self._p_nube)
         return meta
 
     # ------------------------------------------------------------- descartadas
@@ -786,6 +786,12 @@ class Sharing:
             self.aviso("Sharing", f"Se terminó de compartir: {n} canciones" + (f" ({errores} con error)" if errores else ""))
 
     # ------------------------------------------------------------------- bajar
+    @staticmethod
+    def _nombre_bajada(meta: dict) -> str:
+        """«Artista - Título.ext» de una canción bajada, sin el «(compartida)»."""
+        a, t = limpiar_nombre(meta.get("artista"), ""), limpiar_nombre(meta.get("titulo"))
+        return (f"{a} - {t}" if a else t) + (meta.get("ext") or "")
+
     def _destino(self, meta: dict, ocupados: set, carpeta: str | None = None) -> Path:
         """Ruta libre para una canción bajada. `carpeta`: la elegida (None: la que trae el análisis)."""
         root = self._root()
@@ -833,24 +839,34 @@ class Sharing:
                     res["saltadas"] += 1
                     self._bajada["hechas"] += 1
                     continue
-                dest = self._destino(meta, ocupados, carpeta_de(meta))
+                c = carpeta_de(meta)
+                previa = self._root() / _carpeta_segura(meta.get("carpeta") if c is None else c) / self._nombre_bajada(meta)
+                if previa.is_file() and sha256_file(previa) == h:  # ya se bajó antes y no alcanzó a registrarse
+                    dest = previa
+                else:
+                    dest = self._destino(meta, ocupados, carpeta_de(meta))
+                    tmp = dest.with_name(dest.name + ".djhub-part")
+                    self._bajada["actual"] = dest.stem
+                    try:
+                        self.storage.get_file(f"canciones/{h}{meta.get('ext', '')}", tmp)
+                        if sha256_file(tmp) != h:
+                            raise ValueError("La descarga llegó dañada (no coincide el hash)")
+                        hubcfg.reemplazar(tmp, dest)
+                    except Exception as e:                             # noqa: BLE001
+                        tmp.unlink(missing_ok=True)
+                        res["errores"].append({"hash": h, "error": str(e)})
+                        log(f"  no pude bajar {dest.name}: {e}")
+                        continue
                 ocupados.add(os.path.normcase(str(dest)))
-                tmp = dest.with_name(dest.name + ".djhub-part")
-                self._bajada["actual"] = dest.stem
-                try:
-                    self.storage.get_file(f"canciones/{h}{meta.get('ext', '')}", tmp)
-                    if sha256_file(tmp) != h:
-                        raise ValueError("La descarga llegó dañada (no coincide el hash)")
-                    os.replace(tmp, dest)
-                except Exception as e:                             # noqa: BLE001
-                    tmp.unlink(missing_ok=True)
-                    res["errores"].append({"hash": h, "error": str(e)})
-                    log(f"  no pude bajar {dest.name}: {e}")
-                    continue
                 st = dest.stat()
                 entrada = {k: meta[k] for k in CAMPOS if k in meta}
                 entrada.update(version=ANALYSIS_VERSION, size=st.st_size, mtime=st.st_mtime, compartida=True)
-                cache.merge({str(dest): entrada})
+                try:
+                    cache.merge({str(dest): entrada})
+                except Exception as e:                                 # noqa: BLE001 (el archivo queda; la próxima vez se registra)
+                    res["errores"].append({"hash": h, "error": str(e)})
+                    log(f"  no pude guardar el análisis de {dest.name}: {e}")
+                    continue
                 self.index.set(dest, h)
                 tengo.add(h)
                 pool.add(_entrada(meta.get("artista"), meta.get("titulo"), meta.get("duracion")),
