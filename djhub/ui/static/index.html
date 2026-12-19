@@ -1112,6 +1112,13 @@ button.kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
   .sh-col-bpm, .sh-col-en { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { #view-share, .sh-step { animation: none; } }
+/* DJ huh?: un iframe que llena todo el espacio a la derecha de la barra lateral; solo se desplaza el iframe */
+body.huh-view { overflow: hidden; height: 100vh; }
+body.huh-view .wrap { max-width: none; padding: 0; height: calc(100vh - var(--titlebar-h) - 1px); overflow: hidden; }
+body.huh-view .nowplaying { display: none; }
+#view-huh:not([hidden]) { height: 100%; display: flex; flex-direction: column; }
+#huh-frame { flex: 1; min-height: 0; width: 100%; border: 0; display: block; background: var(--bg); }
+#huh-vacio { margin: auto; }
 /* ---- barra lateral (spec: design-system/dj-hub/MASTER.md) ---- */
 .shell { display: flex; align-items: flex-start; }
 .shell > .wrap { flex: 1; min-width: 0; }
@@ -1231,6 +1238,7 @@ body:has(#ytn.show) #compn { bottom: 108px; }
     <button type="button" class="nav-item" id="tab-work" data-tip="Procesamiento" onclick="setView('work')"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 8v8M20 11v2"/></svg></span><span class="nav-label">Procesamiento</span></button>
     <button type="button" class="nav-item" id="tab-lib" data-tip="Biblioteca" onclick="setView('lib')"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v3"/></svg></span><span class="nav-label">Biblioteca</span></button>
     <button type="button" class="nav-item" id="tab-share" data-tip="Sharing" onclick="setView('share')"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9z"/></svg></span><span class="nav-label">Sharing</span></button>
+    <button type="button" class="nav-item" id="tab-huh" data-tip="DJ huh?" onclick="setView('huh')"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"/><path d="M12 16.5v.01"/></svg></span><span class="nav-label">DJ huh?</span></button>
   </div>
 </nav>
 <div class="wrap">
@@ -1272,6 +1280,7 @@ body:has(#ytn.show) #compn { bottom: 108px; }
   <div id="view-work" hidden></div>
   <div id="view-lib" hidden></div>
   <div id="view-share" hidden></div>
+  <div id="view-huh" hidden></div>
 </div>
 </div>
 <div class="modal" id="shmodal"><div class="card" id="shcard" role="dialog" aria-modal="true" aria-labelledby="sh-title"></div></div>
@@ -2199,19 +2208,80 @@ function moveNavInd() {
   if (t && i) i.style.transform = `translateY(${t.offsetTop}px)`;
 }
 function setView(v) {
+  const prev = view;
   view = v;
-  document.querySelector(".wrap").classList.toggle("wide", v === "lib" || v === "work" || v === "share");
   document.body.classList.toggle("app-fixed", v === "lib" || v === "work" || v === "share");
-  for (const k of ["proc", "work", "lib", "share"]) { $("view-" + k).hidden = v !== k; const b = $("tab-" + k); b.classList.toggle("on", v === k); if (v === k) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
+  document.querySelector(".wrap").classList.toggle("wide", v === "lib" || v === "work" || v === "share");
+  document.body.classList.toggle("huh-view", v === "huh");
+  if (prev === "huh" && v !== "huh") huhSalir();
+  for (const k of ["proc", "work", "lib", "share", "huh"]) { $("view-" + k).hidden = v !== k; const b = $("tab-" + k); b.classList.toggle("on", v === k); if (v === k) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   moveNavInd();
   if (v === "lib") loadLibrary();
   if (v === "work") { window._workFin = undefined; loadWork(); }
   if (v === "share") loadShare();
+  if (v === "huh") huhAbrir();
   try { renderShareInd(); } catch (e) {}
   // (loadLibrary/loadWork pintan desde caché y solo refrescan si pasaron >60 s)
   if (v === "proc") setProcSub(procSub);
   focusView();
 }
+// ------------------------------------------------------------------ DJ huh? (guía en su propio puerto: otro origen, sin token)
+const HUH = {frame: null, origin: "", url: "", cargada: 0, nueva: 0, busy: false, vista: "inicio", timer: null, abriendo: false};
+const huhSrc = () => `${HUH.url}?app=1&v=${HUH.cargada}#${HUH.vista}`;
+const huhEnviar = m => { try { if (HUH.frame && HUH.frame.contentWindow) HUH.frame.contentWindow.postMessage(m, HUH.origin); } catch (e) {} };
+function huhVacio() {
+  $("view-huh").innerHTML = `<div class="empty-state" id="huh-vacio"><div class="empty-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"/><path d="M12 16.5v.01"/></svg></div>No se pudo abrir la guía. Reinicia DJ hub.</div>`;
+}
+function huhRecargar() {
+  if (!HUH.frame || !HUH.nueva || HUH.nueva <= HUH.cargada) return;
+  HUH.cargada = HUH.nueva; HUH.busy = false;
+  HUH.frame.src = huhSrc();
+}
+function huhNota(r) {
+  if (!r || !r.version || !HUH.frame) return;
+  if (r.version > HUH.cargada) { HUH.nueva = r.version; if (!HUH.busy) huhRecargar(); }
+}
+async function huhRevisar() {
+  if (view !== "huh") return;
+  huhNota(await api("/api/huh/revisar", {}));
+}
+async function huhAbrir() {
+  if (!HUH.frame && !HUH.abriendo) {
+    HUH.abriendo = true;
+    const r = await api("/api/huh");
+    HUH.abriendo = false;
+    if (view !== "huh" && !HUH.frame) return;
+    if (!r || !r.url) return huhVacio();
+    if (!HUH.frame) {
+      HUH.url = r.url; HUH.origin = new URL(r.url).origin; HUH.cargada = r.version || 0;
+      const f = document.createElement("iframe");
+      f.id = "huh-frame"; f.title = "DJ huh?";
+      f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms");
+      f.setAttribute("allow", "autoplay; screen-wake-lock");
+      f.src = huhSrc();
+      $("view-huh").replaceChildren(f);
+      HUH.frame = f;
+    }
+  } else if (HUH.frame) {
+    api("/api/huh").then(huhNota);
+  }
+  if (player && playing) stopPlay();           // la guía y el reproductor de la app no suenan a la vez
+  huhRevisar();
+  clearInterval(HUH.timer); HUH.timer = setInterval(huhRevisar, 5 * 60 * 1000);
+}
+function huhSalir() {
+  clearInterval(HUH.timer); HUH.timer = null;
+  huhEnviar({djhub: "stop"});
+}
+window.addEventListener("message", e => {
+  if (!HUH.frame || e.source !== HUH.frame.contentWindow || e.origin !== HUH.origin) return;
+  const d = e.data;
+  if (!d || typeof d !== "object" || d.djhuh !== 1 || typeof d.playing !== "boolean" || typeof d.busy !== "boolean") return;
+  if (typeof d.view === "string" && /^[a-z0-9-]{1,40}$/.test(d.view)) HUH.vista = d.view;
+  HUH.busy = d.busy;
+  if (d.playing && playing) stopPlay();
+  if (!d.busy) huhRecargar();
+});
 function focusView() { const el = $("view-" + view); if (!el) return; el.tabIndex = -1; el.focus({preventScroll: true}); }
 const lostFocus = () => { const a = document.activeElement; return !a || a === document.body || a === document.documentElement; };
 window.addEventListener("focus", () => { if (lostFocus() && !document.querySelector(".modal.open,.drawer.open")) focusView(); });
@@ -2974,6 +3044,7 @@ async function saveBulk() {
 let playing = null, playTimer = null;
 const player = new Audio();
 player.preload = "auto";
+player.addEventListener("play", () => huhEnviar({djhub: "stop"}));
 function togglePlay(btn) {
   const path = btn.dataset.p;
   if (playing === path) return stopPlay();

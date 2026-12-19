@@ -29,7 +29,7 @@ from pathlib import Path
 from djhub import config as hubcfg
 from djhub.core import organizer as om
 from djhub.core import pipeline
-from djhub.core import app_update, notify, ytdlp_update
+from djhub.core import app_update, huh, notify, ytdlp_update
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
@@ -1336,6 +1336,13 @@ def open_path(path):
 
 
 # -------------------------------------------------------------------- HTTP
+HUH_PUERTO = 0        # puerto del servidor de la guía (0 = no arrancó)
+
+
+def huh_estado():
+    return {"url": f"http://127.0.0.1:{HUH_PUERTO}/" if HUH_PUERTO else "", "version": huh.actual()[1]}
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):  # silencio
         pass
@@ -1425,6 +1432,8 @@ class H(BaseHTTPRequestHandler):
             return
         if not self._auth():
             return self._json({"error": "token"}, 403)
+        if path == "/api/huh":
+            return self._json(huh_estado())
         if path == "/api/componentes":
             from djhub.core import componentes
             return self._json({"componentes": componentes.estado(), "instalacion": componentes.instalacion()})
@@ -1520,6 +1529,9 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/focus":
             notify.set_focus(body.get("focused", True))
             return self._json({"ok": True})
+        if p == "/api/huh/revisar":
+            huh.revisar()
+            return self._json(huh_estado())
         if p == "/api/update/check":
             return self._json({"ok": True, **app_update.check(force=True)})
         if p == "/api/update/notes":
@@ -2221,6 +2233,11 @@ def main(argv=None):
         threading.Thread(target=notify.setup, args=(Path(__file__).resolve().parent.parent.parent, Path(__file__).parent / "static" / "images.ico"), daemon=True).start()
     if not os.environ.get("DJHUB_NOUPDATE"):
         threading.Thread(target=app_update.watch, daemon=True).start()
+    global HUH_PUERTO
+    try:                                         # la guía va en su propio puerto: otro origen, sin token
+        HUH_PUERTO = huh.servir()
+    except Exception as e:  # noqa: BLE001
+        print(f"! La guía no arrancó: {e}")
     if A.config_ok:                              # Sharing: sigue la subida donde quedó y vigila la nube
         try:
             from djhub.sharing import sync

@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DJ huh? · Guía de DJ hub</title>
+<!-- Versión de la guía: AAAAMMDDNN. Súbela en cada cambio: DJ hub la usa para saber cuál es más nueva. -->
+<meta name="djhuh-version" content="2026121901">
+<meta name="claude:search" content="Guía interactiva de DJ en español, hermana de la app DJ hub: contar frases, mezclar en key con la rueda de Camelot, leer la energía, transiciones, drop swap, cues, ajustes de VirtualDJ y rekordbox, y una rutina de práctica con temporizador. Las mezclas, las tonalidades y los niveles de energía se pueden escuchar en la página. Diseño oscuro azul medianoche con verde, como una app de escritorio con barra lateral.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap">
+<style>
+/* Tokens de DJ hub DS v2 (djhub/ui/static/tokens.css). Reglas: design-system/dj-hub/MASTER.md. Solo tema oscuro, como la app. */
+:root{color-scheme:dark;
+  --bg:#0D0D1F;--surface:#15152B;--surface-2:#1C1C36;--surface-3:#26264A;--border:#2A2A4A;--border-2:#3B3B66;
+  --text:#F1F5F9;--muted:#A3AEC2;--faint:#7A869C;--bg-deep:#0A0A18;--white:#FFFFFF;--black:#000000;
+  --accent:#22C55E;--accent-2:#4ADE80;--accent-ink:#052E16;--accent-soft:rgba(34,197,94,.14);--accent-line:rgba(34,197,94,.45);
+  --brand:#6366F1;--brand-2:#A5B4FC;--brand-soft:rgba(99,102,241,.16);
+  --warn:#FBBF24;--warn-soft:rgba(251,191,36,.13);--bad:#F87171;--bad-soft:rgba(248,113,113,.13);--bad-line:rgba(248,113,113,.4);
+  --radius-xs:4px;--radius-sm:8px;--radius:12px;--radius-lg:16px;--radius-pill:999px;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;
+  --font:Inter,"Segoe UI",system-ui,-apple-system,sans-serif;--font-display:Outfit,Inter,"Segoe UI",system-ui,sans-serif;--font-mono:"Fira Code",ui-monospace,Consolas,monospace;
+  --shadow-md:0 6px 20px -10px rgba(0,0,0,.6);--shadow-lg:0 18px 48px -18px rgba(0,0,0,.75);
+  --ease-out:cubic-bezier(.22,1,.36,1);--ease-spring:cubic-bezier(.34,1.56,.64,1);--dur-fast:150ms;--dur:220ms;--dur-slow:320ms;
+  --titlebar-h:52px;--sidebar-w:232px;--sat:env(safe-area-inset-top,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg);scroll-padding-top:calc(var(--titlebar-h) + 16px)}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.6 var(--font);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+h1,h2,h3,p,ol,ul{margin:0}h1,h2,h3{font-family:var(--font-display);letter-spacing:-.02em;line-height:1.15;text-wrap:balance}
+[hidden]{display:none!important}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a{color:var(--accent-2);text-underline-offset:3px}b{font-weight:600}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* marco de la app: barra de título + barra lateral */
+.logo{display:inline-flex;align-items:center;gap:.26em;font-family:var(--font-display);font-weight:700;letter-spacing:-.035em;line-height:1;color:var(--white);white-space:nowrap}
+.logo .pill{background:linear-gradient(135deg,var(--accent-2),var(--accent));color:var(--bg);padding:.06em .32em .12em;border-radius:.3em;box-shadow:0 .08em .4em color-mix(in srgb,var(--accent) 30%,transparent)}
+header.top{position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:var(--s3);height:calc(var(--titlebar-h) + var(--sat));padding:var(--sat) max(16px,var(--sar)) 0 max(16px,var(--sal));background:var(--bg);border-bottom:1px solid var(--border)}
+header.top .logo{font-size:22px;text-decoration:none}
+.by{font-size:13px;color:var(--faint)}
+.where{margin-left:auto;font-size:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.icon-btn{width:44px;height:44px;display:grid;place-items:center;flex:none;border-radius:var(--radius);border:0;background:transparent;color:var(--muted);transition:var(--dur-fast)}
+.icon-btn:hover{color:var(--text);background:var(--surface-2)}
+svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.shell{display:grid;grid-template-columns:var(--sidebar-w) minmax(0,1fr)}
+nav.side{position:sticky;top:calc(var(--titlebar-h) + var(--sat));align-self:start;height:calc(100vh - var(--titlebar-h) - var(--sat));overflow-y:auto;padding:var(--s3) var(--s2) var(--s5);border-right:1px solid var(--border);scrollbar-width:thin;scrollbar-color:var(--border-2) transparent}
+nav.side h2{font:600 12.5px var(--font);letter-spacing:0;color:var(--faint);padding:var(--s4) 12px var(--s1)}
+nav.side a{position:relative;display:flex;align-items:center;gap:12px;min-height:40px;padding:0 12px;border-radius:var(--radius-sm);color:var(--muted);text-decoration:none;font-size:14.5px;font-weight:500;transition:background var(--dur-fast),color var(--dur-fast)}
+nav.side a:hover{background:var(--surface-2);color:var(--text)}
+nav.side a[aria-current]{background:var(--surface-3);color:var(--text);font-weight:600}
+nav.side a[aria-current]::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent);border-radius:var(--radius-sm) 0 0 var(--radius-sm)}
+.scrim{display:none}.menu{display:none}
+main{padding:var(--s6) max(clamp(16px,4vw,48px),var(--sar)) 72px max(clamp(16px,4vw,48px),var(--sal));max-width:1180px;width:100%;margin:0 auto}
+@media (max-width:980px){
+  .shell{grid-template-columns:minmax(0,1fr)}.menu{display:grid;margin-left:-12px}
+  nav.side{position:fixed;z-index:210;left:0;top:0;bottom:0;height:auto;width:min(290px,84vw);padding-top:calc(var(--sat) + 12px);padding-left:max(8px,var(--sal));background:var(--surface);transform:translateX(-102%);visibility:hidden;transition:transform var(--dur-slow) var(--ease-out),visibility 0s var(--dur-slow)}
+  nav.side a{min-height:44px}
+  body.nav nav.side{transform:none;visibility:visible;transition:transform var(--dur-slow) var(--ease-out)}
+  body.nav .scrim{display:block;position:fixed;inset:0;z-index:200;background:color-mix(in srgb,var(--bg-deep) 70%,transparent)}
+}
+@media (min-width:981px){.where{display:none}}
+/* dentro de DJ hub (?app=1): la ventana ya trae barra de título y logo */
+html.app header.top .by{display:none}
+@media (min-width:981px){html.app{--titlebar-h:0px;--sidebar-w:224px}html.app header.top{display:none}}
+
+/* vistas */
+.view{animation:viewIn var(--dur-slow) var(--ease-out)}
+@keyframes viewIn{from{opacity:0;transform:translateY(8px)}}
+.view>h1{font-size:clamp(30px,4.4vw,42px);font-weight:700;letter-spacing:-.03em;line-height:1.05;margin-bottom:var(--s3)}
+.intro{color:var(--muted);font-size:17px;max-width:66ch;margin-bottom:var(--s5)}.intro+.intro{margin-top:-10px}
+.view h2{font-size:24px;font-weight:600;margin:44px 0 var(--s2)}
+.view h3{font-size:17px;font-weight:600;letter-spacing:-.01em;margin:0 0 var(--s1)}
+.view p{max-width:68ch}.view h2+p{color:var(--muted);margin-bottom:var(--s4)}
+p.fine{font-size:14px;color:var(--faint);margin-top:var(--s3)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:clamp(16px,2.4vw,24px);box-shadow:var(--shadow-md)}
+.card+.card,.card+p.say,p.say+.card{margin-top:var(--s4)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4)}.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s5)}
+.g2>.card,.g3>.card{margin:0}
+@media (max-width:760px){.g2,.g3{grid-template-columns:minmax(0,1fr)}.g3{gap:var(--s4)}}
+.g3 p,.g2 p{color:var(--muted);font-size:15px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--border);background:transparent;font-weight:600;font-size:15px;transition:background var(--dur-fast),border-color var(--dur-fast),transform var(--dur-fast)}
+.btn:hover{background:var(--surface-2);border-color:var(--border-2)}.btn:active{transform:scale(.97)}
+.btn.go{background:var(--accent);border-color:transparent;color:var(--accent-ink)}.btn.go:hover{background:var(--accent-2)}
+.row{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:44px;padding:8px 16px;border-radius:var(--radius-pill);border:1px solid var(--border);background:var(--surface);color:var(--muted);font-size:14.5px;font-weight:500;line-height:1.25;text-align:left;transition:var(--dur-fast)}
+.seg button:hover{border-color:var(--border-2);color:var(--text)}
+.seg button[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand);color:var(--text)}
+.tag{display:inline-block;font:400 13px/1.5 var(--font-mono);padding:1px 8px;border-radius:6px;background:var(--surface-3);color:var(--text);overflow-wrap:anywhere}
+select,input[type=text],input[type=search]{width:100%;min-height:44px;font-size:16px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:0 12px;transition:border-color var(--dur-fast),box-shadow var(--dur-fast)}
+select:focus,input[type=text]:focus,input[type=search]:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+::placeholder{color:var(--faint)}
+label.f{display:grid;gap:6px;font-size:14px;color:var(--muted)}label.f b{color:var(--text)}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:44px;background:transparent;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:var(--surface-3)}
+input[type=range]::-moz-range-track{height:6px;border-radius:99px;background:var(--surface-3)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;background:var(--accent);border:0}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--accent);border:0}
+/* listas con casilla */
+.checks{display:grid;gap:var(--s2);max-width:820px}
+.chk{display:grid;grid-template-columns:22px minmax(0,1fr);gap:14px;align-items:start;padding:14px 16px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);cursor:pointer;transition:border-color var(--dur-fast),background var(--dur-fast)}
+.chk:hover{border-color:var(--border-2)}
+.chk input{appearance:none;-webkit-appearance:none;width:22px;height:22px;margin:1px 0 0;border-radius:6px;border:1.5px solid var(--border-2);background:var(--surface-2);display:grid;place-items:center;cursor:pointer}
+.chk input::after{content:"";width:6px;height:11px;border:solid var(--accent-ink);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px);opacity:0}
+.chk input:checked{background:var(--accent);border-color:var(--accent)}.chk input:checked::after{opacity:1}
+.chk b{display:block}.chk .d{color:var(--muted);font-size:15px}.chk:has(input:checked){background:transparent}.chk:has(input:checked) b{color:var(--muted)}
+ul.plain,ol.plain{list-style:none;padding:0}ul.plain.card{padding:clamp(16px,2.4vw,24px)}
+.rows>*{padding:16px 0;border-top:1px solid var(--border)}.rows>*:first-child{border-top:0;padding-top:0}.rows>*:last-child{padding-bottom:0}
+.rows p{color:var(--muted);font-size:15px}
+/* ida y vuelta entre vistas */
+.pn{display:flex;justify-content:space-between;gap:var(--s3);margin-top:56px;padding-top:var(--s5);border-top:1px solid var(--border)}
+.pn a{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--text);text-decoration:none;font-weight:600;font-size:15px}.pn a:hover{color:var(--accent-2)}.pn a:last-child{margin-left:auto;text-align:right}
+footer{margin-top:var(--s5);font-size:14px;color:var(--faint)}footer p{max-width:74ch}
+</style>
+</head>
+<body>
+<script>if(parent!==window&&new URLSearchParams(location.search).has("app"))document.documentElement.classList.add("app")</script>
+<header class="top">
+  <button class="icon-btn menu" id="menu" type="button" aria-label="Abrir el menú" aria-expanded="false" aria-controls="side"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="logo" href="#inicio" aria-label="DJ huh?, inicio"><span>DJ</span><span class="pill">huh?</span></a>
+  <span class="by">la guía de DJ hub</span>
+  <span class="where" id="where"></span>
+</header>
+<div class="shell">
+<div class="scrim" id="scrim"></div>
+<nav class="side" id="side" aria-label="Temas"></nav>
+<main id="main">
+
+<!-- ============ INICIO ============ -->
+<section class="view" data-id="inicio">
+<style>
+.hero{text-align:center;padding:clamp(8px,3vw,36px) 0 var(--s5)}
+.hero h1{margin:0 0 var(--s5)}.hero .logo{font-size:clamp(68px,13vw,128px);gap:.2em}
+.hero .pill{position:relative;box-shadow:none;padding:.02em .3em .1em}
+.hero .pill::before{content:"";position:absolute;inset:-70% -20%;z-index:-1;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 22%,transparent),transparent)}
+.hero h1{isolation:isolate}
+.hero p{margin:0 auto;font-size:18px;color:var(--muted);max-width:52ch}
+.jump{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
+.jump a{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:center;padding:16px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text);text-decoration:none;transition:var(--dur-fast)}
+.jump a:hover{border-color:var(--border-2);background:var(--surface-2)}
+.jump i{width:44px;height:44px;border-radius:var(--radius);display:grid;place-items:center;background:var(--surface-3);color:var(--brand-2)}
+.jump b{display:block}.jump span span{color:var(--muted);font-size:14.5px}
+@media (max-width:640px){.jump{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="hero">
+  <h1><span class="logo" role="img" aria-label="DJ huh?"><span>DJ</span><span class="pill">huh?</span></span></h1>
+  <p>¿Frases? ¿Camelot? ¿Bass swap? Si quedaste en «¿huh?», tranquilo. Acá te lo explico, y además lo puedes oír.</p>
+</div>
+<div class="card mix" data-mix="home"></div>
+<p class="fine">Todo el sonido se genera aquí mismo. Con audífonos se notan mucho más los bajos, y en iPhone toca quitar el modo silencio.</p>
+
+<h2>Si vas empezando</h2>
+<p>Tres cosas, en este orden. Lo demás puede esperar.</p>
+<div class="checks">
+  <label class="chk"><input type="checkbox" data-ck="ini-1"><span><b>Escoge 10 canciones que te sepas de memoria</b><span class="d">Del mismo género. Revísales <a href="#cues">los cues</a> y deja el resto de la biblioteca quieta por ahora.</span></span></label>
+  <label class="chk"><input type="checkbox" data-ck="ini-2"><span><b>Aprende a oír dónde arranca cada frase</b><span class="d">Con <a href="#fraseo">el contador</a> primero y después <a href="#secciones">a ciegas</a>. Es lo que más cambia una mezcla.</span></span></label>
+  <label class="chk"><input type="checkbox" data-ck="ini-3"><span><b>Haz una práctica de 35 minutos y grábala</b><span class="d">El <a href="#rutina">temporizador</a> te va diciendo qué toca. Oírte después duele un poco, pero ahí es donde se aprende.</span></span></label>
+</div>
+
+<h2>Si ya estás mezclando</h2>
+<div class="jump" style="margin-top:16px">
+  <a href="#errores"><i><svg class="ic" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h0"/></svg></i><span><b>Algo suena mal</b><span>Busca por lo que estás oyendo</span></span></a>
+  <a href="#camelot"><i><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></svg></i><span><b>¿Qué tema pega con este?</b><span>La rueda, y cómo suenan los dos juntos</span></span></a>
+  <a href="#tipos"><i><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h11l5 5-5 5H4M4 12h9"/></svg></i><span><b>¿Cómo paso al siguiente?</b><span>Tres transiciones, de la fácil a la atrevida</span></span></a>
+  <a href="#opening"><i><svg class="ic" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></i><span><b>Armar el set</b><span>Dibuja la curva y mira si aguanta</span></span></a>
+</div>
+</section>
+
+<!-- ============ FRASES ============ -->
+<section class="view" data-id="fraseo">
+<style>
+.cnt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3);text-align:center}
+.cnt b{display:block;font:500 clamp(40px,9vw,76px)/1 var(--font-mono);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.cnt span{font-size:14px;color:var(--muted)}
+.beats{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s2);margin:var(--s5) 0 var(--s3)}
+.beats i{height:12px;border-radius:6px;background:var(--surface-3)}.beats i.on{background:var(--accent)}.beats i.on.uno{background:var(--white)}
+.cells{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s3)}
+.cells div{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+.cells i{height:40px;border-radius:var(--radius-xs);background:var(--surface-3)}.cells i:first-child{background:var(--border-2)}
+.cells i.past{background:color-mix(in srgb,var(--accent) 34%,var(--surface-3))}.cells i.on{background:var(--accent)}
+.cells span{grid-column:1/-1;font-size:13px;color:var(--faint)}.cells .cur span{color:var(--text)}
+@media (max-width:560px){.cells{grid-template-columns:repeat(2,minmax(0,1fr))}.cells i{height:30px}}
+.dur{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s3)}
+.dur b{display:block;font:500 clamp(20px,3.2vw,28px)/1.2 var(--font-mono);font-variant-numeric:tabular-nums}.dur span{font-size:14px;color:var(--muted)}.dur small{display:block;font-size:13px;color:var(--faint)}
+@media (max-width:640px){.dur{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:var(--s4)}}
+</style>
+<h1>Contar frases</h1>
+<p class="intro">¿Te ha pasado que los bombos van pegados y aun así la mezcla suena rara? Casi siempre es porque entraste a mitad de una frase. Cada canción cambia cuando le toca, y las dos terminan atropellándose.</p>
+<p class="intro">La buena noticia: casi toda la música de club está armada igual, en bloques de 8 compases. Si sabes contar hasta 8, sabes cuándo entrar.</p>
+<div class="card">
+  <div class="cnt"><div><b id="cBar">1</b><span>compás, de 8</span></div><div><b id="cBeat">1</b><span>tiempo, de 4</span></div><div><b id="cPh">1</b><span>frase, de 4</span></div></div>
+  <div class="beats" id="cBeats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="cells" id="cCells" aria-hidden="true"></div>
+  <div class="row" style="margin-top:20px">
+    <button class="btn go" id="cPlay" type="button">Contar</button>
+    <button class="btn" id="cReset" type="button" title="Vuelve al 1 sin parar">Reiniciar en 1</button>
+    <button class="btn" id="cTap" type="button">Tap</button>
+    <button class="btn" id="cSnd" type="button" aria-pressed="true">Quitar sonido</button>
+  </div>
+  <label class="f" style="margin-top:12px"><span>Tempo: <b class="mono" id="cBpm">128</b> BPM</span><input type="range" id="bpm" min="80" max="180" value="128"></label>
+  <p class="fine">El golpe agudo es el 1 de cada frase. Ponlo a sonar con una canción tuya, dale «Reiniciar en 1» cuando oigas el cambio y mira si la canción te sigue.</p>
+</div>
+
+<h2>Cuánto dura cada bloque</h2>
+<p>A la velocidad que pusiste arriba.</p>
+<div class="dur">
+  <div><b id="d1"></b><span>Un tiempo</span><small>un golpe de bombo</small></div>
+  <div><b id="d2"></b><span>Un compás</span><small>4 tiempos</small></div>
+  <div><b id="d3"></b><span>Una frase</span><small>8 compases, 32 tiempos</small></div>
+  <div><b id="d4"></b><span>Una sección larga</span><small>4 frases, 32 compases</small></div>
+</div>
+
+<h2>El famoso 1</h2>
+<div class="g2">
+  <div><p>Los productores meten y sacan cosas justo en el primer golpe de una frase nueva: entra el bajo, aparece una voz, se va el bombo. Ese golpe es «el 1» (<i>the one</i>).</p></div>
+  <div><p>Si empiezas la mezcla en un 1 y la terminas en otro, nadie nota la costura. Una mezcla de 16 o 32 compases suena pensada. Una de 11 suena a que se te pasó.</p></div>
+</div>
+</section>
+
+<!-- ============ SECCIONES ============ -->
+<section class="view" data-id="secciones">
+<style>
+.song{position:relative}.song canvas{width:100%;height:110px;display:block}
+.segs{display:flex;gap:3px;margin-top:6px}
+.segs button{border:0;border-radius:6px;min-height:44px;min-width:62px;padding:4px 2px;background:var(--surface-3);color:var(--muted);font-size:13.5px;font-weight:500;transition:var(--dur-fast);overflow:hidden}
+.segs button:hover{color:var(--text)}.segs button[aria-pressed=true]{background:var(--brand-soft);box-shadow:inset 0 0 0 1px var(--brand);color:var(--text)}
+@media (max-width:640px){.song canvas{height:84px}.segs{flex-wrap:wrap}.segs button{flex:1 1 30%!important}}
+.parts{margin-top:var(--s4)}
+.parts li{display:grid;grid-template-columns:44px 128px minmax(0,1fr);gap:4px 16px;align-items:start}
+.parts li>div:last-child p+p{margin-top:2px}.parts li.on h3{color:var(--accent-2)}
+.parts small{font:400 13px var(--font-mono);color:var(--faint)}
+@media (max-width:640px){.parts li{grid-template-columns:44px minmax(0,1fr)}.parts li>div:last-child{grid-column:2}}
+.pb{width:44px;height:44px;border-radius:50%;border:1px solid var(--border);background:var(--surface-2);display:grid;place-items:center;flex:none;transition:var(--dur-fast)}
+.pb:hover{border-color:var(--border-2);background:var(--surface-3)}.pb svg{width:18px;height:18px;fill:currentColor}
+.pb.on{background:var(--accent);border-color:transparent;color:var(--accent-ink)}
+.game{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s5);align-items:center}
+.game #gMsg{font:600 22px/1.25 var(--font-display);min-height:56px;display:flex;align-items:center;color:var(--text);max-width:none}
+.game .streak{text-align:center}.game .streak b{display:block;font:500 56px/1 var(--font-mono)}.game .streak span{font-size:14px;color:var(--muted)}
+@media (max-width:560px){.game{grid-template-columns:minmax(0,1fr)}.game .streak{text-align:left;display:flex;align-items:baseline;gap:10px}.game .streak b{font-size:36px}}
+</style>
+<h1>Las partes de una canción</h1>
+<p class="intro">Antes de decidir dónde entrar hay que saber por dónde va la que está sonando. En pop les dicen coro y puente, en electrónica drop y breakdown, pero hacen lo mismo.</p>
+<div class="card">
+  <div class="song"><canvas id="songCv" aria-hidden="true"></canvas><div class="segs" id="segs" role="group" aria-label="Secciones"></div></div>
+  <p class="fine">Una canción de ejemplo. Cada play te deja oír cómo suena esa parte.</p>
+  <ul class="plain rows parts" id="parts"></ul>
+</div>
+
+<h2>Las pistas de que viene un cambio</h2>
+<p>Nadie cuenta 128 tiempos en la cabeza mientras busca la siguiente canción. La música misma te avisa.</p>
+<div class="g2">
+  <div class="card"><h3>Algo entra o se va</h3><p>Aparece un hi-hat abierto, arranca el bajo, o el bombo desaparece de un momento a otro. Eso es un 1.</p></div>
+  <div class="card"><h3>Suena un crash</h3><p>El platillo largo en el primer golpe es la forma más común de decir «aquí empieza otra parte».</p></div>
+  <div class="card"><h3>Un redoble o un silencio</h3><p>Si la caja se acelera o todo se calla medio compás, el golpe que sigue es el 1.</p></div>
+  <div class="card"><h3>Tu cuenta no cuadra</h3><p>Ibas en 5 y sonó un crash clarísimo. Hazle caso a la música y vuelve a empezar en 1.</p></div>
+</div>
+
+<h2>Pruébate a ciegas</h2>
+<p>Suena un ritmo que arranca en un punto al azar. Toca el botón justo cuando empiece una frase nueva. Para pasar, tres seguidas.</p>
+<div class="card game">
+  <div><p id="gMsg" role="status">Dale play y cierra los ojos.</p>
+  <div class="row"><button class="btn go" id="gPlay" type="button">Empezar</button><button class="btn" id="gHit" type="button" disabled>¡Aquí es el 1!</button></div></div>
+  <div class="streak"><b id="gStreak">0</b><span>seguidas</span></div>
+</div>
+
+<h2>En la casa, con tu música</h2>
+<p>Tapa la pantalla o mira para otro lado. Ve marcando los que ya te salgan.</p>
+<div class="checks">
+  <label class="chk"><input type="checkbox" data-ck="ear-0"><span><b>Cuentas compases del 1 al 4</b></span></label>
+  <label class="chk"><input type="checkbox" data-ck="ear-1"><span><b>Los agrupas de a 8</b></span></label>
+  <label class="chk"><input type="checkbox" data-ck="ear-2"><span><b>Dices en voz alta la parte que va sonando</b><span class="d">«Intro… groove… breakdown… buildup…»</span></span></label>
+  <label class="chk"><input type="checkbox" data-ck="ear-3"><span><b>Cantas el cambio antes de que pase</b></span></label>
+</div>
+</section>
+
+<!-- ============ KEYS ============ -->
+<section class="view" data-id="camelot">
+<style>
+.wh{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s5);align-items:center}
+@media (max-width:820px){.wh{grid-template-columns:minmax(0,1fr)}}
+#wheel{width:100%;max-width:470px;display:block;margin:0 auto;font-family:var(--font-mono)}
+#wheel g{cursor:pointer;outline:0}#wheel path{fill:var(--surface-2);stroke:var(--surface);stroke-width:3;transition:fill var(--dur-fast)}
+#wheel text{fill:var(--faint);text-anchor:middle;pointer-events:none;font-size:15px;font-weight:500}#wheel text+text{font-size:11px;font-weight:400}
+#wheel g:hover path{fill:var(--border-2)}
+#wheel .safe path{fill:color-mix(in srgb,var(--accent) 26%,var(--surface))}#wheel .safe text{fill:var(--text)}
+#wheel .alt path{fill:color-mix(in srgb,var(--warn) 22%,var(--surface))}#wheel .alt text{fill:var(--text)}
+#wheel .a path{fill:var(--accent)}#wheel .a text{fill:var(--accent-ink)}
+#wheel .b path{fill:var(--brand)}#wheel .b text{fill:var(--white)}
+#wheel g:focus-visible path{stroke:var(--white);stroke-width:3}
+.slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
+.slots button{border:1px solid var(--border);background:var(--surface-2);border-radius:var(--radius);padding:12px 14px;text-align:left;transition:var(--dur-fast)}
+.slots button[aria-pressed=true]{border-color:var(--text)}
+.slots span{display:block;font-size:14px;color:var(--muted)}.slots b{font:500 32px/1.15 var(--font-mono)}.slots small{font:400 14px var(--font-mono);color:var(--muted);margin-left:6px}
+.slots button:first-child b{color:var(--accent-2)}.slots button:last-child b{color:var(--brand-2)}
+#verd{margin:var(--s4) 0}#verd h3{font-size:22px;margin-bottom:4px}#verd p{color:var(--muted);font-size:15.5px}#verd p+p{margin-top:8px}
+.shared{display:flex;gap:4px;margin:10px 0}.shared i{flex:1;max-width:34px;height:8px;border-radius:4px;background:var(--surface-3)}.shared i.on{background:var(--accent)}
+.lg{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;font-size:13.5px;color:var(--muted);margin-top:12px}.lg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.moves li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 20px}.moves .ks{display:flex;gap:6px;flex-wrap:wrap;align-self:start}
+.moves .ks button{min-height:44px;min-width:56px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--surface-3);font:500 16px var(--font-mono);padding:0 12px}.moves .ks button:hover{border-color:var(--border-2)}
+@media (max-width:600px){.moves li{grid-template-columns:minmax(0,1fr)}}
+.big{font:500 clamp(26px,5vw,38px)/1.15 var(--font-mono);letter-spacing:-.02em}
+</style>
+<h1>Mezclar en key</h1>
+<p class="intro">Dos canciones pueden ir perfectas de tiempo y sonar feo juntas porque sus notas pelean. La rueda de Camelot te ahorra la teoría: cada tonalidad es un número con una letra, y las vecinas se llevan bien.</p>
+<div class="card wh">
+  <div><svg id="wheel" viewBox="0 0 400 400" role="group" aria-label="Rueda de Camelot"></svg>
+  <div class="lg"><span><i style="background:color-mix(in srgb,var(--accent) 26%,var(--surface))"></i>Va segura</span><span><i style="background:color-mix(in srgb,var(--warn) 22%,var(--surface))"></i>Con cuidado</span></div></div>
+  <div>
+    <div class="slots" id="slots" role="group" aria-label="Qué tonalidad eliges"><button type="button" data-s="a" aria-pressed="false"><span>Está sonando</span><b id="kA"></b><small id="nA"></small></button><button type="button" data-s="b" aria-pressed="true"><span>Va a entrar</span><b id="kB"></b><small id="nB"></small></button></div>
+    <div id="verd" aria-live="polite"></div>
+    <div class="row" id="kPlay"><button class="btn" type="button" data-w="a">Oír la primera</button><button class="btn" type="button" data-w="b">Oír la segunda</button><button class="btn go" type="button" data-w="ab">Oír las dos juntas</button></div>
+  </div>
+</div>
+<p class="fine">Toca una casilla («Está sonando» o «Va a entrar») y después la tonalidad en la rueda. Afuera están las mayores (B), adentro las menores (A).</p>
+
+<h2>A dónde puedes ir desde <span id="mvK"></span></h2>
+<ul class="plain rows moves card" id="moves" style="margin-top:16px"></ul>
+<p class="fine">Los saltos de +2 y +7 cansan si abusas. SetFlow, que tiene un blog sobre esto, recomienda máximo uno cada cuatro mezclas.</p>
+
+<h2>Cuándo puedes olvidarte de la key</h2>
+<div class="g2">
+  <p>Si lo que se cruza es pura percusión, como un outro con un intro, o si cortas en seco en el drop, casi no importa. Importa cuando se juntan melodías, acordes, voces o bajos largos.</p>
+  <p>Y ojo con el número que te da el programa: según VibesDJ, rekordbox y Mixed In Key no coinciden en más o menos 1 de cada 20 canciones. Escoge primero por energía, usa la key para desempatar y al final créele a tu oído.</p>
+</div>
+
+<h2>Si le mueves al pitch</h2>
+<p>Sin Master Tempo (también le dicen Key Lock), acelerar una canción también la sube de tono.</p>
+<div class="card">
+  <div class="g2">
+    <label class="f">Tonalidad original<select id="pK"></select></label>
+    <label class="f"><span>Cambio de velocidad: <b class="mono" id="pV"></b></span><input type="range" id="pP" min="-8" max="8" step="0.5" value="6"></label>
+  </div>
+  <div style="margin-top:14px" aria-live="polite"><div class="big" id="pO"></div><p id="pT" style="color:var(--muted);margin-top:6px"></p></div>
+</div>
+<p class="fine">Con Master Tempo prendido la tonalidad no se mueve. Hasta ±4% suena limpio. De ahí en adelante empieza a notarse, sobre todo en las voces.</p>
+</section>
+
+<!-- ============ ENERGÍA ============ -->
+<section class="view" data-id="energia">
+<style>
+.lad{display:grid;gap:var(--s2)}
+.lad li{display:grid;grid-template-columns:44px 112px minmax(0,1fr);gap:18px;align-items:center;padding:14px 16px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);transition:var(--dur-fast)}
+.lad li.on{border-color:var(--accent-line);background:var(--accent-soft)}
+.en{display:inline-flex;gap:3px;align-items:flex-end;height:30px}.en i{width:8px;border-radius:2px;background:var(--border-2)}.en i.on{background:linear-gradient(var(--accent-2),var(--accent))}
+.lad h3{margin:0}.lad p{color:var(--muted);font-size:15px}.lad small{font:400 13px var(--font-mono);color:var(--faint);display:block;margin-top:4px}
+@media (max-width:560px){.lad li{grid-template-columns:44px minmax(0,1fr)}.lad li>div:last-child{grid-column:1/-1}}
+</style>
+<h1>Leer la energía</h1>
+<p class="intro">El BPM te dice qué tan rápido va una canción y la key con cuáles combina. Ninguno te dice si va a prender la pista o a bajarla. Para eso está la energía, del 1 al 10.</p>
+<p class="intro">Dale play a estos cinco. Todos van a 128 BPM. Lo único que cambia es cuántas cosas pasan encima del bombo.</p>
+<ul class="plain lad" id="lad"></ul>
+<p class="fine">Eso mismo encontró SetFlow en una prueba a ciegas: con igual tempo y volumen, la gente señaló la pista más cargada de percusión como la más energética en 23 de 24 casos.</p>
+
+<h2>De dónde sacas el número</h2>
+<div class="g2">
+  <div class="card"><h3>Con DJ hub, ya lo tienes</h3><p>La app lo calcula comparando cada canción con el resto de tu biblioteca: BPM, volumen, percusión, brillo, distorsión y cuánto del tema lleva el bombo a full. En VirtualDJ sale en la columna <span class="tag">User 2</span> y en rekordbox como <span class="tag">E01</span> a <span class="tag">E10</span> en los comentarios.</p></div>
+  <div class="card"><h3>A mano, con las estrellas</h3><p>rekordbox no tiene columna de energía, así que mucha gente usa las estrellas para eso. Cada estrella son dos niveles: ★★★ es un 5 o un 6. No las uses para marcar cuánto te gusta: si no te gusta, bórrala.</p></div>
+</div>
+
+<h2>Para que el número sirva</h2>
+<ul class="plain rows card" style="margin-top:16px">
+  <li><h3>Califica el drop</h3><p>Hay canciones que abren en 3 y caen en 8. La pista se acuerda del 8.</p></li>
+  <li><h3>Ten una canción de referencia por nivel</h3><p>Y compara dentro del mismo género. Un 9 de deep house no se parece en nada a un 9 de hard techno.</p></li>
+  <li><h3>Ninguna app acierta siempre</h3><p>Fallan con canciones muy comprimidas, con cosas lentas pero pesadas (un hip-hop a 95) y con breaks muy emotivos. Si al oírla sientes otra cosa, cambia el número.</p></li>
+  <li><h3>Filtra por energía, ordena por key y BPM</h3><p>La energía te dice en qué carpeta buscar. La key y el BPM te dicen cuál de esas poner.</p></li>
+  <li><h3>Las estrellas se quedan en rekordbox</h3><p>Viajan en la USB a los CDJ, pero no se guardan dentro del MP3. Si piensas cambiar de programa, copia el nivel en los comentarios.</p></li>
+</ul>
+</section>
+
+<!-- ============ TRANSICIONES ============ -->
+<section class="view" data-id="tipos">
+<h1>Pasar de una a otra</h1>
+<p class="intro">Hay mil nombres para las transiciones, pero casi todas son una de estas tres. Escúchalas y fíjate en qué momento cambian los bajos, porque ahí está la mitad del trabajo.</p>
+<div class="card mix" data-mix="tipos"></div>
+
+<h2>La regla de los bajos</h2>
+<div class="g2">
+  <p>La canción que entra llega <b>sin bajos</b>: su perilla LOW en el mínimo. Cuando llega el 1 de una frase bajas los de la que suena y subes los de la nueva, en el mismo movimiento. Eso es el bass swap.</p>
+  <p>Si dejas dos bajos a la vez, se tapan entre ellos y el bombo pierde fuerza. Si tienes que dominar una sola cosa este mes, que sea esta.</p>
+</div>
+<h2>Cuando los tamaños no cuadran</h2>
+<ul class="plain rows card" style="margin-top:16px">
+  <li><h3>El outro dura 16 y el intro solo 8</h3><p>Pon un loop de 8 compases en el intro y suéltalo en el 1. O lanza la canción 8 compases más tarde para que las dos terminen juntas.</p></li>
+  <li><h3>Las dos tienen voz</h3><p>Deja respirar el coro al menos una frase. Después corta en seco, échale un eco de un tiempo al final, o quítale la voz a la que sale con los stems.</p></li>
+  <li><h3>Los dos buildups miden distinto</h3><p>Compruébalo en audífonos antes de lanzarla. Uno de 8 contra uno de 16 se nota siempre.</p></li>
+</ul>
+</section>
+
+<!-- ============ DROPS ============ -->
+<section class="view" data-id="drops">
+<style>
+.why{display:grid;gap:14px}.why li{display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:4px 12px;align-items:center}.why b{font-weight:500}.why span{text-align:right;font-family:var(--font-mono)}
+.why i{grid-column:1/-1;height:8px;border-radius:99px;background:var(--surface-3);overflow:hidden}.why i::before{content:"";display:block;height:100%;width:var(--w);background:var(--warn);border-radius:99px}
+</style>
+<h1>Drop swap y double drop</h1>
+<p class="intro">Las dos arrancan igual: subes la tensión con las dos canciones al tiempo. La diferencia está en el 1. En el swap cae solo el drop nuevo, cuando todos esperaban el otro. En el double drop caen los dos.</p>
+<div class="card mix" data-mix="drops"></div>
+<p class="fine">Aquí la subida dura 8 compases para que no esperes tanto. En la vida real casi siempre son 16.</p>
+
+<h2>Prepárala antes</h2>
+<ul class="plain rows card" style="margin-top:16px">
+  <li><h3>Marca el drop exacto en las dos</h3><p>Si analizaste con DJ hub, ya está: es el pad 4 (Drop 1).</p></li>
+  <li><h3>Marca 16 compases antes</h3><p>Salta hacia atrás desde el drop y deja un cue ahí. De ese punto lanzas la segunda cuando la primera pase por el suyo. Si el break mide 16, el pad 3 (Break 1) ya cae en ese lugar.</p></li>
+  <li><h3>Baja las dos entre 1 y 2 dB</h3><p>Hazlo unos 8 compases antes del golpe. Dos canciones a tope hacen saltar el limitador y el momento más fuerte del set termina sonando chiquito.</p></li>
+</ul>
+
+<h2>Qué suele dañar un double drop</h2>
+<div class="g2" style="margin-top:16px;align-items:center">
+  <ul class="plain why">
+    <li><b>Los dos sub-bajos encima</b><span>38%</span><i style="--w:38%"></i></li>
+    <li><b>No bajar la ganancia</b><span>27%</span><i style="--w:27%"></i></li>
+    <li><b>Bombos corridos</b><span>20%</span><i style="--w:20%"></i></li>
+    <li><b>Keys que chocan</b><span>15%</span><i style="--w:15%"></i></li>
+  </ul>
+  <div><p>Son números de un DJ que enseña esto (djnajade.com). Salen de su experiencia y no de un estudio, así que tómalos como el orden en que conviene revisar.</p><p style="margin-top:12px">Si en la subida oyes el bombo doble, ese «ba-dum», corrige ya con el jog. Si no alcanzas, haz un drop swap y nadie se entera. Y uno o dos double drops por set son suficientes.</p></div>
+</div>
+</section>
+
+<!-- ============ TRUCOS ============ -->
+<section class="view" data-id="avanzadas">
+<style>
+.reps{display:flex;gap:4px;height:76px;margin:16px 0}.reps div{flex:1;display:flex;gap:4px;border-radius:var(--radius-sm);background:var(--surface-2);padding:6px}
+.reps i{flex:1;border-radius:4px;background:var(--surface-3)}.reps div.on i{background:var(--accent)}.reps .drop{display:grid;place-items:center;font:600 16px var(--font-display);color:var(--muted)}.reps .drop.on{background:var(--accent);color:var(--accent-ink)}
+.replab{display:flex;gap:4px;font:400 13px var(--font-mono);color:var(--faint);margin-top:-8px;margin-bottom:14px}.replab span{flex:1;text-align:center}
+</style>
+<h1>Trucos para subir la tensión</h1>
+<p class="intro">Estos van encima de una mezcla que ya sale limpia. Uno o dos por sesión y la gente los recuerda. Diez y cansan.</p>
+
+<h2>Apretar el loop</h2>
+<p>Haces un loop y lo vas partiendo por la mitad. El BPM no cambia, pero se siente como si todo se acelerara.</p>
+<div class="card">
+  <div class="reps" id="reps" aria-hidden="true"></div>
+  <div class="replab" aria-hidden="true"><span>4 tiempos</span><span>2</span><span>1</span><span>½ y ¼</span><span>1 del drop</span></div>
+  <button class="btn go" id="tGoLoop" type="button">Oírlo</button>
+  <ul class="plain rows" style="margin-top:24px">
+    <li><h3>Escoge algo simple</h3><p>Una palabra, un clap, un acorde corto. Si el pedazo trae bombo, al apretarlo suena a ametralladora.</p></li>
+    <li><h3>Empieza a 2 compases del drop</h3><p>Loop de 1 compás en la que sale, y lo vas partiendo: 4, 2, 1, ½, ¼ de tiempo. Aquí lo estiramos a 4 compases para que se oiga cada paso.</p></li>
+    <li><h3>Suéltalo en el 1</h3><p>Mientras tanto ve quitándole graves con el filtro, y corta el fader justo cuando cae el otro drop.</p></li>
+  </ul>
+</div>
+<p class="fine">En equipos Pioneer también se hace a mano: con el loop activo, deja presionado LOOP OUT y gira el jog hacia atrás.</p>
+
+<h2>Subir el tono antes del drop</h2>
+<div class="g2">
+  <div class="card"><h3>Con los pads de key shift</h3><p>Deja una voz o un sinte en loop y súbelo de a un semitono durante el buildup. Vuelve al tono original, o corta, justo en el drop. En la DDJ-FLX4 ese modo está en SHIFT + SAMPLER.</p></div>
+  <div class="card"><h3>Con el pitch</h3><p>Si vas hacia una canción más rápida, apaga Master Tempo en el buildup mientras aceleras. Los sintes van subiendo de tono solos. Préndelo otra vez antes de que caiga el drop.</p></div>
+</div>
+
+<h2>Pasar de loop a loop</h2>
+<p>En algunos cursos lo venden como «Loop Switch». El nombre es de ellos, la técnica es de todos.</p>
+<div class="g2">
+  <div class="card"><h3>Relevo</h3><p>Deja la nueva en un loop de 4 u 8 compases de su intro. Cuando la otra llegue a la salida, haz otro loop ahí. Con las dos quietas cambias los bajos sin afán y en el 1 sueltas la nueva.</p></div>
+  <div class="card"><h3>Largo contra corto</h3><p>La que entra va en un loop largo, de colchón. La que sale juega entre 1 tiempo y ½. Al final aprietas el corto, lo cortas en seco y sueltas el largo directo al drop.</p></div>
+</div>
+</section>
+
+<!-- ============ SET ============ -->
+<section class="view" data-id="opening">
+<style>
+.curve{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(3px,.8vw,8px);height:240px;touch-action:pan-y}
+.curve button{position:relative;border:0;padding:0;background:var(--surface-2);border-radius:var(--radius-sm);height:100%;touch-action:none;cursor:ns-resize;overflow:hidden}
+.curve i{position:absolute;left:0;right:0;bottom:0;border-radius:var(--radius-sm);background:linear-gradient(var(--accent-2),var(--accent));transition:height var(--dur-fast)}
+.curve b{position:absolute;left:0;right:0;bottom:8px;text-align:center;font:500 14px var(--font-mono);color:var(--accent-ink)}
+.xs{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(3px,.8vw,8px);text-align:center;font:400 13px var(--font-mono);color:var(--faint);margin-top:6px}
+#cW{display:grid;gap:var(--s2);margin:var(--s4) 0}#cW li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;padding:10px 14px;border-radius:var(--radius-sm);background:var(--warn-soft);color:var(--warn);font-size:15px}#cW li.ok{background:var(--accent-soft);color:var(--accent-2)}#cW svg{margin-top:3px}
+.vol{display:grid;gap:14px}.vol li{display:grid;grid-template-columns:84px minmax(0,1fr) 78px;gap:12px;align-items:center}.vol i{height:12px;border-radius:99px;background:var(--surface-3);overflow:hidden}.vol i::before{content:"";display:block;height:100%;width:var(--w);background:var(--accent);border-radius:99px}.vol span{font:400 14px var(--font-mono);text-align:right}.vol p{grid-column:2/-1;margin-top:-8px;font-size:14.5px;color:var(--muted)}
+</style>
+<h1>Armar un set</h1>
+<p class="intro">Si todo sube en línea recta, la gente se cansa. Si todo va plano, se aburre. Lo que funciona son olas: subes un poco, aflojas, y vuelves a subir desde más arriba.</p>
+<div class="card">
+  <div class="curve" id="curve" role="group" aria-label="Energía de 12 canciones"></div><div class="xs" id="xs" aria-hidden="true"></div>
+  <ul class="plain" id="cW" aria-live="polite"></ul>
+  <div class="row"><button class="btn" type="button" data-c="olas">Por olas</button><button class="btn" type="button" data-c="recta">En línea recta</button><button class="btn" type="button" data-c="plano">Plano</button></div>
+</div>
+<p class="fine">Cada barra es una canción y su energía. Arrástralas, o usa las flechas ↑ ↓ del teclado.</p>
+
+<h2>Si te toca abrir la noche</h2>
+<p>El trabajo del que abre es dejar a la gente con ganas. Si revientas la pista a las 10, el que sigue no tiene a dónde ir.</p>
+<div class="g2">
+  <div class="card"><h3 style="margin-bottom:14px">El volumen, hora por hora</h3>
+    <ul class="plain vol"><li>Primera<i style="--w:80%"></i><span>75–80%</span><p>Que se pueda hablar y pedir algo en la barra.</p></li><li>Segunda<i style="--w:90%"></i><span>85–90%</span><p>Sube de a poquitos, que nadie lo note.</p></li><li>Última<i style="--w:100%"></i><span>100%</span><p>Solo si ya está lleno.</p></li></ul>
+    <p class="fine">Pauta de DJ a Todo Color para un set de 3 horas. Mira tu sala y ajusta.</p></div>
+  <div class="card"><ul class="plain rows">
+    <li><h3>Sube un escalón cuando el 70% esté contigo</h3><p>Cabezas moviéndose, grupos bailando, menos fila en la barra. Si esperas al 100%, se te pasó el momento.</p></li>
+    <li><h3>Quédate 2 o 3 canciones en cada nivel</h3><p>Pasar de una suave a un himno de golpe descoloca a cualquiera.</p></li>
+    <li><h3>Efectos bajitos</h3><p>Un reverb al 10 o 15%, un filtro suave, un delay discreto. Los ecos grandes y el ruido blanco se guardan para la hora pico.</p></li>
+  </ul></div>
+</div>
+<h2>Entregar la cabina</h2>
+<p>Quince minutos antes sube hasta el 85% con canciones que tengan buildup y break, sin gastarte los himnos del que sigue. La última, con un outro limpio de mínimo 8 compases. Si tiene 16 o 32, te lo van a agradecer.</p>
+</section>
+
+<!-- ============ PROGRAMA ============ -->
+<section class="view" data-id="rekordbox">
+<style>
+.set li{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1.1fr);gap:6px 16px;align-items:start}.set label{display:contents;cursor:pointer}.set .p{font-size:13.5px;color:var(--faint);display:block}.set .v{display:block;font-weight:600}.set li>label>p{font-size:15px}
+.set input{appearance:none;-webkit-appearance:none;width:22px;height:22px;margin:2px 0 0;border-radius:6px;border:1.5px solid var(--border-2);background:var(--surface-2);display:grid;place-items:center;cursor:pointer}.set input::after{content:"";width:6px;height:11px;border:solid var(--accent-ink);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px);opacity:0}.set input:checked{background:var(--accent);border-color:var(--accent)}.set input:checked::after{opacity:1}
+@media (max-width:700px){.set li{grid-template-columns:22px minmax(0,1fr)}.set li>label>p{grid-column:2}}
+</style>
+<h1>Dejar el programa listo</h1>
+<p class="intro">Esto se hace una vez y se nota toda la vida. Escoge el que usas y ve marcando lo que ya tengas.</p>
+<div class="seg soft" role="group" aria-label="Programa"><button type="button" data-v="vdj">VirtualDJ</button><button type="button" data-v="rb">rekordbox</button></div>
+<div data-soft="vdj">
+  <h2>Opciones</h2><p>En Settings › Options puedes buscar cada una por el nombre exacto.</p>
+  <ul class="plain rows card set" id="setV"></ul>
+  <h2>Revisar la rejilla</h2><p>Si la rejilla está corrida, todo lo que se apoya en ella (sync, loops, cues) cae corrido también.</p>
+  <ul class="plain rows card">
+    <li><h3>Ábrela y prende el metrónomo</h3><p>Clic derecho en la canción, BPM Editor. Escucha al comienzo, en la mitad y al final.</p></li>
+    <li><h3>Todo va corrido lo mismo</h3><p>Arrastra el ancla roja hasta el primer bombo.</p></li>
+    <li><h3>Los golpes cuadran, pero el 1 quedó en el 2 o en el 3</h3><p>Con los botones Downbeat la mueves de a un tiempo.</p></li>
+    <li><h3>Arranca bien y se va yendo</h3><p>El BPM está mal. Escríbelo si lo sabes, o estira la rejilla entre el tiempo 1 y el 2.</p></li>
+    <li><h3>Es una banda tocando en vivo</h3><p>Cambia Grid Mode a Fluid y pon anclas donde haga falta.</p></li>
+  </ul>
+  <p class="fine">Sacado del manual de VirtualDJ: <a href="https://virtualdj.com/manuals/virtualdj/appendix/optionslist.html" target="_blank" rel="noopener">lista de opciones</a> y <a href="https://virtualdj.com/manuals/virtualdj/editors/bpmeditor/index.html" target="_blank" rel="noopener">BPM Editor</a>.</p>
+</div>
+<div data-soft="rb">
+  <h2>Preferencias</h2><p>Los nombres van en inglés porque así aparecen en la mayoría de tutoriales.</p>
+  <ul class="plain rows card set" id="setR"></ul>
+  <h2>Revisar la rejilla</h2><p>Quantize, Sync y los loops le creen ciegamente. Si está corrida, tu cue cae perfecto en el lugar equivocado.</p>
+  <ul class="plain rows card">
+    <li><h3>Abre GRID en modo Export y prende el metrónomo</h3><p>Escucha al comienzo, en la mitad y al final.</p></li>
+    <li><h3>Todo va corrido lo mismo</h3><p>Mueve la rejilla completa.</p></li>
+    <li><h3>Los golpes cuadran, pero la marca roja quedó en el 2 o en el 3</h3><p>Reasigna el downbeat.</p></li>
+    <li><h3>Arranca bien y se va yendo</h3><p>Corrige el BPM.</p></li>
+    <li><h3>Ya quedó</h3><p>Ponle el candado (Analysis Lock) para que otro análisis no te la dañe.</p></li>
+  </ul>
+  <h2>Dos detalles más</h2>
+  <div class="g2"><p>Los colores de la onda en 3Band: azul oscuro son graves, ámbar medios y voces, blanco agudos. En RGB: rojo graves, verde medios, azul agudos. Un CDJ viejo sin 3Band la muestra toda azul.</p><p>Phrase Analysis les pone nombre a las secciones y no te deja escribir otros, pero sí partir o cambiar un bloque con CUT en PHRASE EDIT.</p></div>
+</div>
+</section>
+
+<!-- ============ CUES ============ -->
+<section class="view" data-id="cues">
+<style>
+.trk canvas{width:100%;height:120px;display:block}.trk{position:relative;touch-action:pan-y}
+.pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s2);margin-top:var(--s4)}
+.pads button{min-height:64px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-2);padding:8px 12px;text-align:left;transition:var(--dur-fast);display:grid;grid-template-columns:26px minmax(0,1fr);gap:2px 10px;align-items:center}
+.pads button:hover{border-color:var(--border-2)}.pads b{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand-2);font:500 14px var(--font-mono);grid-row:span 2}.pads .dr b{background:var(--accent-soft);color:var(--accent-2)}
+.pads span{font-weight:600;font-size:15px}.pads small{font:400 13px var(--font-mono);color:var(--faint)}.pads .off{opacity:.45}
+@media (max-width:720px){.pads{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cd{display:flex;gap:var(--s4);align-items:baseline;flex-wrap:wrap;margin-top:var(--s4)}.cd b{font:500 44px/1 var(--font-mono);color:var(--accent-2)}.cd span{color:var(--muted);flex:1 1 220px}
+</style>
+<h1>Marcar las canciones</h1>
+<p class="intro">Un cue en el drop se ve bien, pero en plena mezcla no te ayuda: cuando llegas ahí ya es tarde. El que te salva es el de 16 compases antes, porque te da tiempo de lanzar la otra.</p>
+<div class="card">
+  <div class="trk"><canvas id="cueCv" aria-hidden="true"></canvas></div>
+  <label class="f"><span>Vas en el compás <b class="mono" id="cPos"></b></span><input type="range" id="cR" min="0" max="160" value="30"></label>
+  <div class="cd"><b id="cN"></b><span id="cL"></span></div>
+  <div class="pads" id="pads"></div>
+  <p class="fine">Estos son los 8 hot cues que DJ hub pone solo, en una canción de ejemplo de 160 compases. El 7 queda vacío si no hay un tercer drop.</p>
+</div>
+
+<h2>Cómo leerlos en vivo</h2>
+<ul class="plain rows card" style="margin-top:16px">
+  <li><h3>Break 1 es tu primer aviso</h3><p>Si el break dura 16 compases, lanzar la otra ahí hace que los dos drops caigan juntos. Si dura 8 o 32, pon tú un cue a 16 del drop.</p></li>
+  <li><h3>Outro es el «ya vete»</h3><p>DJ hub lo pone 16 compases antes de que se acabe el bombo. Cuando pasas por ahí, la siguiente ya debería estar lista en audífonos.</p></li>
+  <li><h3>Revísalos igual</h3><p>Los pone una máquina oyendo graves. En canciones raras se equivoca, y corregir uno toma diez segundos.</p></li>
+</ul>
+
+<h2>El loop que te salva</h2>
+<p>Un loop al final del outro, que se prende solo. Si te distraes, la canción se queda dando vueltas en vez de terminar en silencio.</p>
+<div class="seg soft" role="group" aria-label="Programa" style="margin-bottom:16px"><button type="button" data-v="vdj">VirtualDJ</button><button type="button" data-v="rb">rekordbox</button></div>
+<div class="card" data-soft="vdj"><ol class="plain rows">
+  <li><h3>Busca 4 u 8 compases limpios del final</h3><p>Solo percusión, sin melodía ni voz.</p></li>
+  <li><h3>Guárdalo como Saved Loop en el POI Editor</h3><p>Clic derecho en la canción para abrirlo.</p></li>
+  <li><h3>Marca la opción de disparo automático</h3><p>El <a href="https://virtualdj.com/manuals/virtualdj/editors/poieditor.html" target="_blank" rel="noopener">manual</a> la llama Auto-Trigger as Saved Loop. Al llegar a ese punto, el loop se prende sin que toques nada.</p></li>
+</ol></div>
+<div class="card" data-soft="rb"><ol class="plain rows">
+  <li><h3>Busca 4 u 8 compases limpios del final</h3><p>Solo percusión, sin melodía ni voz.</p></li>
+  <li><h3>Guárdalo como Memory Loop</h3><p>Crea el loop y guárdalo como memory cue.</p></li>
+  <li><h3>Clic derecho, Active Loop</h3><p>El ícono pasa de naranja a rojo y queda armado.</p></li>
+</ol>
+<h2>Memory cues y hot cues</h2><p>En rekordbox son dos cosas. Los memory cues (hasta 10) son avisos: con «Count to the next MEMORY CUE» el equipo te cuenta los compases que faltan. Los hot cues (hasta 16 en rekordbox 7) son para saltar. Por eso conviene poner memory cues a 16 del drop y del outro, aunque ya tengas los hot cues.</p></div>
+</section>
+
+<!-- ============ RUTINA ============ -->
+<section class="view" data-id="rutina">
+<style>
+.tm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:var(--s5);align-items:start}@media (max-width:860px){.tm{grid-template-columns:minmax(0,1fr)}}
+#tClock{font:500 clamp(72px,15vw,112px)/1 var(--font-mono);letter-spacing:-.06em;font-variant-numeric:tabular-nums;margin:8px 0}
+.bar{height:6px;border-radius:99px;background:var(--surface-3);overflow:hidden;margin:var(--s4) 0 var(--s2)}.bar i{display:block;height:100%;width:0;background:var(--accent)}
+.blk{display:grid;gap:var(--s2)}.blk li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:14px 16px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);transition:var(--dur-fast)}
+.blk li.on{border-color:var(--accent);background:var(--accent-soft)}.blk li.fin{opacity:.55}.blk p{grid-column:1/-1;font-size:15px;color:var(--muted)}.blk .ok{color:var(--text)}.blk .m{font:400 14px var(--font-mono);color:var(--muted)}
+#log{margin-top:var(--s4)}#log li{display:grid;grid-template-columns:84px minmax(0,1fr) 44px;gap:12px;align-items:center;border-top:1px solid var(--border);padding:8px 0}#log time{font:400 13.5px var(--font-mono);color:var(--faint)}#log p{font-size:15px;overflow-wrap:anywhere}
+</style>
+<h1>Practicar 35 minutos</h1>
+<p class="intro">Media hora diaria rinde más que cinco horas un domingo, siempre que cada rato tenga un solo objetivo. Dale iniciar y el reloj te va cambiando de ejercicio.</p>
+<div class="tm">
+  <div class="card">
+    <h3 id="tName" style="font-size:20px" aria-live="polite"></h3>
+    <div id="tClock">05:00</div>
+    <p id="tOk" style="color:var(--muted)"></p>
+    <div class="bar"><i id="tBar"></i></div><p class="mono" id="tTot" style="font-size:14px;color:var(--muted);margin-bottom:16px"></p>
+    <div class="row"><button class="btn go" id="tGo" type="button">Iniciar</button><button class="btn" id="tSkip" type="button">Siguiente</button><button class="btn" id="tRe" type="button">Desde cero</button></div>
+    <p class="fine">Suena un aviso al cambiar de bloque.</p>
+  </div>
+  <ul class="plain blk" id="blk"></ul>
+</div>
+<h2>Los dos fallos de hoy</h2>
+<p>Después de oírte, anota dos cosas para mañana. Dos. Con diez no arreglas ninguna.</p>
+<form class="card" id="lf"><div class="g2"><label class="f">Primero<input type="text" id="f1" maxlength="140" placeholder="Subí los bajos tarde en la segunda mezcla"></label><label class="f">Segundo<input type="text" id="f2" maxlength="140" placeholder="La voz de una pisó la otra"></label></div>
+<div class="row" style="margin-top:14px"><button class="btn go" type="submit">Guardar</button><span id="lMsg" role="status" style="font-size:14.5px;color:var(--muted)"></span></div><ul class="plain" id="log"></ul></form>
+<p class="fine">Se guardan solo en este navegador.</p>
+<h2>Para no abandonarla a la semana</h2>
+<div class="g2"><p>Deja la controladora conectada y a la mano, con los audífonos encima. Si toca armarla cada vez, no la vas a armar. Una tela encima y listo con el polvo.</p><p>Usa siempre la misma carpeta de 5 a 10 canciones. Si empiezas a buscar música, se te van 20 minutos y no practicaste nada.</p></div>
+<p class="fine">Nadie ha demostrado que 35 minutos sea el número mágico. Los bloques juntan los ejercicios que más repiten quienes enseñan esto, y puedes recortarlos.</p>
+</section>
+
+<!-- ============ ERRORES ============ -->
+<section class="view" data-id="errores">
+<style>
+.er li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:6px var(--s5)}@media (max-width:720px){.er li{grid-template-columns:minmax(0,1fr)}}
+.er h3{font-size:18px}.er .fix{color:var(--text)!important}.er a{font-size:14.5px;display:inline-flex;min-height:32px;align-items:center}
+</style>
+<h1>Algo suena mal</h1>
+<p class="intro">Busca por lo que oyes. Casi todo se arregla quitando algo: un bajo, un efecto, unos compases, un par de decibeles.</p>
+<input type="search" id="eq" placeholder="bajo, voz, rojo, eco…" aria-label="Buscar un problema" style="max-width:420px;margin-bottom:16px">
+<ul class="plain rows card er" id="er"></ul>
+</section>
+
+<!-- ============ VIDEOS ============ -->
+<section class="view" data-id="videos">
+<style>
+.vd h2{font-size:18px;margin:28px 0 8px}.vd ul.card{padding:4px 16px}.vd a{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:center;min-height:56px;padding:8px 0;border-top:1px solid var(--border);color:var(--text);text-decoration:none}.vd li:first-child a{border-top:0}
+.vd a:hover b{color:var(--accent-2)}.vd a svg{width:20px;height:20px;fill:var(--faint)}.vd a:hover svg{fill:var(--accent)}.vd b{display:block;font-weight:500;line-height:1.35}.vd span span{font-size:14px;color:var(--muted)}
+.gl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--s6);margin:0}.gl div{padding:12px 0;border-top:1px solid var(--border)}.gl dt{font-weight:600}.gl dd{margin:0;color:var(--muted);font-size:15px}@media (max-width:700px){.gl{grid-template-columns:minmax(0,1fr)}}
+</style>
+<h1>Videos y palabras raras</h1>
+<p class="intro">Hay cosas que se entienden mejor viendo las manos de alguien. Todos son gratis y casi todos están en inglés.</p>
+<div class="vd" id="vd"></div>
+<h2>Palabras que vas a oír</h2>
+<dl class="gl" id="gl"></dl>
+</section>
+
+<div class="pn" id="pn"></div>
+<footer><p>DJ huh? es la guía de <a href="https://github.com/jp-joya/dj-hub" target="_blank" rel="noopener">DJ hub</a>. Sale de una investigación con fuentes de rekordbox, Mixed In Key, SetFlow, VibesDJ, Crossfader y Club Ready DJ School, entre otras. Lo de VirtualDJ viene de su manual. Lo que marques se guarda en este navegador.</p></footer>
+</main>
+</div>
+<script>
+{
+"use strict";
+/* ---------- utilidades ---------- */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const mod=(a,n)=>((a%n)+n)%n, clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+const tok=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const rnd=i=>{const x=Math.sin(i*127.1+3.7)*43758.5453;return x-Math.floor(x)};
+const PLAY='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>';
+const STOP='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4.5" height="16" rx="1.2"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.2"/></svg>';
+const ALERT='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h0"/></svg>';
+const CHECK='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+
+/* ---------- navegación: una vista por tema, con # en la dirección ---------- */
+const NAV=[['',[['inicio','Inicio','M3 11l9-8 9 8M5 9.5V21h14V9.5']]],
+['Entender',[['fraseo','Contar frases','M4 6h3M4 12h3M4 18h3M11 6h9M11 12h9M11 18h9'],['secciones','Las partes','M2 12h2M6 8v8M10 4v16M14 7v10M18 10v4M22 12h0'],['camelot','Mezclar en key','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v6M12 15v6M3 12h6M15 12h6'],['energia','La energía','M13 2 4 14h7l-1 8 9-12h-7z']]],
+['Mezclar',[['tipos','Pasar de una a otra','M4 7h11l5 5-5 5H4M4 12h9'],['drops','Drop swap y double','M7 3v18M17 3v18M3 8l4-5 4 5M13 16l4 5 4-5'],['avanzadas','Trucos','M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3'],['opening','Armar un set','M4 20V10M10 20V4M16 20v-7M22 20H2'],['errores','Algo suena mal','M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h0']]],
+['Preparar',[['rekordbox','Tu programa','M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4'],['cues','Marcar canciones','M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z']]],
+['Practicar',[['rutina','35 minutos','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2'],['videos','Videos y palabras','M3 5h18v14H3zM10 9l5 3-5 3z']]]];
+const FLAT=NAV.flatMap(g=>g[1]);
+$('#side').innerHTML=NAV.map(([t,l])=>(t?`<h2>${t}</h2>`:'')+l.map(([id,n,d])=>`<a href="#${id}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${n}</a>`).join('')).join('');
+const menu=o=>{document.body.classList.toggle('nav',o);$('#menu').setAttribute('aria-expanded',String(o))};
+const onShow={};
+/* DJ hub (la app que la contiene) necesita saber si suena algo, para pausar su reproductor y no recargar a mitad de algo */
+const inApp=document.documentElement.classList.contains('app');
+function tell(){if(inApp) parent.postMessage({djhuh:1,playing:!!cur,busy:!!cur||tr,view:location.hash.slice(1)||'inicio'},'*')}
+addEventListener('message',e=>{if(inApp&&e.source===parent&&e.data&&e.data.djhub==='stop') stopAll()});
+let first=true;
+function route(){
+  let id=location.hash.slice(1); if(!FLAT.some(f=>f[0]===id)) id='inicio';
+  const i=FLAT.findIndex(f=>f[0]===id);
+  $$('.view').forEach(v=>v.hidden=v.dataset.id!==id);
+  $$('#side a').forEach(a=>a.getAttribute('href')==='#'+id?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  $('#where').textContent=i?FLAT[i][1]:'';
+  const p=FLAT[i-1],n=FLAT[i+1],ar='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="';
+  $('#pn').innerHTML=(p?`<a href="#${p[0]}">${ar}M15 18l-6-6 6-6"/></svg>${p[1]}</a>`:'')+(n?`<a href="#${n[0]}">${n[1]}${ar}M9 18l6-6-6-6"/></svg></a>`:'');
+  menu(false); if(!first){stopAll();scrollTo(0,0)} first=false; onShow[id]?.(); tell();
+}
+$('#menu').onclick=()=>menu(!document.body.classList.contains('nav'));
+$('#scrim').onclick=()=>menu(false);
+addEventListener('keydown',e=>{if(e.key==='Escape') menu(false)});
+
+/* ---------- sonido: sintetizador pequeño con reloj de audio ---------- */
+let tr=false; // temporizador de práctica corriendo
+let ac=null,out=null,nb=null,vol=store.get('ladob.vol',.8),cur=null;
+function audio(){
+  if(!ac){
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    const c=ac.createDynamicsCompressor(); c.threshold.value=-10; c.ratio.value=6;
+    out=ac.createGain(); out.gain.value=vol*.52; out.connect(c); c.connect(ac.destination);
+    nb=ac.createBuffer(1,ac.sampleRate,ac.sampleRate); const d=nb.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  }
+  if(ac.state!=='running') ac.resume().catch(()=>{});
+  return ac;
+}
+const setVol=v=>{vol=v;store.set('ladob.vol',v);if(out) out.gain.setTargetAtTime(v*.52,ac.currentTime,.02)};
+const midi=m=>440*2**((m-69)/12);
+function tone(to,t,f,len,g,type='sine',cut=0){
+  const o=ac.createOscillator(),a=ac.createGain(); o.type=type; o.frequency.value=f;
+  a.gain.setValueAtTime(0,t); a.gain.linearRampToValueAtTime(g,t+.006); a.gain.setValueAtTime(g,t+Math.max(.007,len-.05)); a.gain.linearRampToValueAtTime(0,t+len);
+  if(cut){const l=ac.createBiquadFilter();l.type='lowpass';l.frequency.value=cut;o.connect(l);l.connect(a)}else o.connect(a);
+  a.connect(to); o.start(t); o.stop(t+len+.02);
+}
+function noise(to,t,len,g,type,f,f2){
+  const s=ac.createBufferSource(),a=ac.createGain(),l=ac.createBiquadFilter(); s.buffer=nb; s.loop=true;
+  l.type=type; l.frequency.setValueAtTime(f,t); if(f2) l.frequency.exponentialRampToValueAtTime(f2,t+len);
+  if(f2){a.gain.setValueAtTime(g*.2,t);a.gain.linearRampToValueAtTime(g,t+len)}else{a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.0005,t+len)}
+  s.connect(l); l.connect(a); a.connect(to); s.start(t,Math.random()*.5); s.stop(t+len+.01);
+}
+function kick(to,t,g=1){
+  const o=ac.createOscillator(),a=ac.createGain(); o.frequency.setValueAtTime(170,t); o.frequency.exponentialRampToValueAtTime(48,t+.09);
+  a.gain.setValueAtTime(g,t); a.gain.exponentialRampToValueAtTime(.001,t+.28); o.connect(a); a.connect(to); o.start(t); o.stop(t+.3); noise(to,t,.015,g*.3,'highpass',2500);
+}
+const hat=(to,t,open,g=.22)=>noise(to,t,open?.16:.045,g,'highpass',7500);
+const clap=(to,t,g=.5)=>{noise(to,t,.02,g*.6,'bandpass',1500);noise(to,t+.018,.16,g,'bandpass',1700)};
+const crash=(to,t)=>noise(to,t,1.6,.3,'highpass',5200);
+const pad=(to,t,notes,len,g=.05)=>notes.forEach((n,i)=>{tone(to,t,midi(n),len,g,'sawtooth',900);tone(to,t,midi(n)*1.004,len,g*.7,'sawtooth',700)});
+
+/* Secuencia de semicorcheas. Solo suena una a la vez en toda la página. */
+class Seq{
+  constructor(o){Object.assign(this,o);this.on=false}
+  start(from=0){
+    stopAll(); audio(); cur=this; this.on=true; this.n=from; this.q=[];
+    this.bus=ac.createGain(); this.bus.connect(out); this.setup?.(this.bus,from);
+    this.t=ac.currentTime+.09; this.state?.(true); tell(); this.sched(); this.id=setInterval(()=>this.sched(),25); this.raf=requestAnimationFrame(()=>this.draw());
+  }
+  len(){return 60/(typeof this.bpm==='function'?this.bpm():this.bpm)/4}
+  sched(){
+    const ahead=document.hidden?1.3:.13;
+    if(this.t<ac.currentTime-.2) this.t=ac.currentTime+.03;
+    while(this.t<ac.currentTime+ahead){
+      if(this.total&&this.n>=this.total){if(this.loop) this.n=0; else{clearInterval(this.id);this.endAt=this.t;break}}
+      this.step(this.n,this.t,this.len(),this.bus); this.q.push([this.t,this.n]); this.n++; this.t+=this.len();
+    }
+  }
+  draw(){
+    if(!this.on) return;
+    const now=ac.currentTime-(ac.outputLatency||0); let p=null;
+    while(this.q.length&&this.q[0][0]<=now) p=this.q.shift();
+    if(p){this.at=p;this.paint?.(p[1])}
+    if(this.endAt&&now>=this.endAt){this.stop();this.end?.();return}
+    this.raf=requestAnimationFrame(()=>this.draw());
+  }
+  stop(){
+    if(!this.on) return; this.on=false; clearInterval(this.id); cancelAnimationFrame(this.raf); this.endAt=0;
+    const b=this.bus; b.gain.setTargetAtTime(0,ac.currentTime,.012); setTimeout(()=>b.disconnect(),120); if(cur===this) cur=null; this.state?.(false); tell();
+  }
+}
+function stopAll(){cur?.stop()}
+
+/* un «plato»: filtro que quita graves + fader */
+function deck(bus,o={}){
+  const i=ac.createGain(),h=ac.createBiquadFilter(),h2=ac.createBiquadFilter(),f=ac.createGain();
+  h.type=h2.type='highpass'; h.frequency.value=h2.frequency.value=o.low===0?260:20; f.gain.value=o.vol??1;
+  i.connect(h);h.connect(h2);h2.connect(f);f.connect(bus); i.root=o.root||45; i.kind=o.kind||0;
+  i.set=(low,v,t)=>{[h,h2].forEach(x=>x.frequency.setTargetAtTime(low?20:260,t,.012));f.gain.setTargetAtTime(v,t,.012)};
+  return i;
+}
+/* toca una semicorchea de una parte de la canción */
+const MINOR3=[0,3,7];
+function part(d,sec,bar,len,s,t,L){
+  const last=bar===len-1, fill=last&&s>=12&&len>=4, R=d.root, k=d.kind;
+  if(bar===0&&s===0&&sec!=='intro') crash(d,t);
+  const beat=['intro','groove','drop','outro'].includes(sec);
+  if(beat&&s%4===0&&!fill) kick(d,t,sec==='drop'?1:.9);
+  if(beat&&s%4===2) hat(d,t,sec!=='intro',sec==='drop'?.26:.18);
+  if(sec==='drop'&&s%2) hat(d,t,false,.12);
+  if((sec==='groove'||sec==='drop')&&(s===4||s===12)&&!fill) clap(d,t,.42);
+  if(fill&&beat) clap(d,t,.16+.07*(s-12));
+  if((sec==='groove'||sec==='drop')&&!fill){
+    const pt=k?{2:0,3:0,6:12,10:0,11:3,14:7}:{2:0,6:0,7:12,10:0,14:-2,15:0};
+    if(s in pt) tone(d,t,midi(R-12+pt[s]),L*.9,.5,'sawtooth',k?520:420), tone(d,t,midi(R-12+pt[s]),L*.9,.35);
+  }
+  if(sec==='drop'&&(k?[0,3,6,11,14]:[0,6,8,12]).includes(s)) MINOR3.forEach(n=>tone(d,t,midi(R+(k?12:24)+n),L*1.1,.075,k?'square':'sawtooth',k?1700:2600));
+  if(sec==='break'||sec==='build'){
+    if(s===0) pad(d,t,MINOR3.map(n=>R+12+n+(bar%4===2&&n===7?1:0)),L*16,.08);
+    if(sec==='break'&&s%4===0) tone(d,t,midi(R+24+[0,7,3,10][(s/4+bar)%4]),L*3,.13,'triangle');
+  }
+  if(sec==='build'){
+    const p=bar/len, ev=p<.5?4:p<.75?2:1;
+    if(s%ev===0&&!fill) noise(d,t,.1,.3+.6*(p+s/16/len),'bandpass',1900);
+    if(s===0) noise(d,t,L*16,.1+.3*p,'bandpass',500+2500*p,800+4200*p);
+  }
+}
+const secAt=(secs,b)=>secs.find(x=>b>=x[0]&&b<x[1]);
+
+/* ---------- ondas ---------- */
+const AMP={intro:.46,groove:.72,break:.3,build:.5,drop:1,outro:.42};
+function amps(secs,total,lowAt){
+  const a=[]; for(let i=0;i<total*8;i++){const b=i/8,s=secAt(secs,b); if(!s){a.push(0);continue}
+    let v=AMP[s[2]]; const on=i%2===0; if(s[2]==='build') v=.22+.6*(b-s[0])/(s[1]-s[0]);
+    v*=s[2]==='break'||s[2]==='build'?.8+.3*rnd(i):(on?.8+.2*rnd(i):.38+.22*rnd(i));
+    if(lowAt&&!lowAt(b)) v*=.5; a.push(v)} return a;
+}
+function wave(cv,a,pos,col){
+  const w=cv.clientWidth,h=cv.clientHeight; if(!w) return; const r=Math.min(2,devicePixelRatio||1);
+  if(cv.width!==Math.round(w*r)||cv.height!==Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}
+  const g=cv.getContext('2d'); g.setTransform(r,0,0,r,0,0); g.clearRect(0,0,w,h);
+  const n=a.length,m=Math.max(1,Math.ceil(n*2.6/w)),c=Math.floor(n/m),bw=w/c,mid=h*.72;
+  for(let i=0;i<c;i++){let v=0;for(let j=0;j<m;j++) v=Math.max(v,a[i*m+j]); if(!v) continue;
+    const x=i*bw,bh=Math.max(2,v*mid),done=pos!=null&&(i+.5)/c<=pos; g.fillStyle=done?col:tok('--border-2'); g.globalAlpha=1; g.fillRect(x,mid-bh,Math.max(1,bw-1),bh); g.globalAlpha=.4; g.fillRect(x,mid+2,Math.max(1,bw-1),bh*.36)} g.globalAlpha=1;
+}
+const redraw=new Set(); let rz; new ResizeObserver(()=>{cancelAnimationFrame(rz);rz=requestAnimationFrame(()=>redraw.forEach(f=>f()))}).observe($('#main'));
+
+/* ---------- reproductor de mezclas (inicio, transiciones, drops) ---------- */
+const N={intro:'Intro',groove:'Groove',break:'Break',build:'Buildup',drop:'Drop',outro:'Outro'};
+const MIX={
+home:[
+ {n:'Bien hecha',T:24,a:[[0,16,'drop'],[16,24,'outro']],b:[[8,16,'intro'],[16,24,'drop']],ev:[
+  [0,'Suena la primera','Está en su drop, con todo.',1,1,0,0],[8,'Entra la otra, justo en el 1','Viene sin bajos. Casi ni se nota que está ahí.',1,1,0,.85],[16,'Cambio de bajos','Empieza una frase en las dos. Los bajos pasan de una a la otra y cae el drop nuevo.',0,.8,1,1]]},
+ {n:'Entrar a destiempo',bad:1,T:24,a:[[0,16,'drop'],[16,24,'outro']],b:[[11,19,'intro'],[19,24,'drop']],ev:[
+  [0,'Suena la primera','Hasta aquí todo bien.',1,1,0,0],[11,'La otra entra 3 compases tarde','Los bombos van pegados, así que parece que no pasó nada.',1,1,0,.85],[16,'Y aquí se siente el hueco','La primera ya soltó el drop y la segunda todavía va en el intro.',1,.8,0,.85],[19,'El drop cae donde no es','A mitad de la frase de la otra. Por eso suena a accidente.',0,.8,1,1]]},
+ {n:'Dos bajos a la vez',bad:1,T:24,a:[[0,24,'drop']],b:[[8,24,'drop']],ev:[
+  [0,'Suena la primera','Limpia, con su bajo.',1,1,0,0],[8,'Entra la otra con los bajos puestos','El tiempo y la frase están perfectos, pero abajo se vuelve una bola. El bombo pierde pegada.',1,1,1,1],[16,'Se quita un bajo','Nada más que eso, y vuelve a respirar.',0,.85,1,1]]}],
+tipos:[
+ {n:'Del outro al intro',T:32,a:[[0,8,'groove'],[8,24,'outro']],b:[[8,24,'intro'],[24,32,'drop']],ev:[
+  [0,'Suena la primera','Va terminando.',1,1,0,0],[8,'Se cruzan','El outro de una con el intro de la otra. Casi pura percusión, por eso es difícil que choquen.',1,1,0,.9],[16,'Cambio de bajos','Mitad del cruce, en el 1 de la frase.',0,.9,1,1],[24,'Sale la primera','Y la nueva arranca de una.',0,0,1,1]],
+  g:['House, melodic, progressive, abrir la noche. Es la que menos falla.','Si haces solo esta, la energía se cae en cada cambio y el set se vuelve predecible.','Cruces de 16 compases. Baja a 8 si las dos vienen cargadas.']},
+ {n:'De drop a drop',T:32,a:[[0,16,'drop'],[16,24,'drop']],b:[[8,16,'groove'],[16,32,'drop']],ev:[
+  [0,'Suena la primera','En pleno drop.',1,1,0,0],[8,'La otra entra por debajo','Sin bajos, rodando sobre el groove.',1,1,0,.8],[16,'Cae el drop nuevo','Los bajos cambian de mano. La primera sigue debajo, sin graves, una frase más.',0,.75,1,1],[24,'Sale la primera','Su outro nunca sonó.',0,0,1,1]],
+  g:['Tech house, techno, hora pico. La pista no descansa.','Dos voces principales al tiempo. Si hay voces, que una se calle.','Deja la que sale rodando sin bajos 1 o 2 frases y sácala en un 1.']},
+ {n:'De buildup a buildup',T:24,a:[[0,8,'break'],[8,16,'build']],b:[[8,16,'build'],[16,24,'drop']],ev:[
+  [0,'La primera va en su break','No hay bombo, buen momento para preparar.',1,1,0,0],[8,'Suben las dos','Los redobles y los risers se parecen aunque las canciones sean de géneros distintos.',1,1,0,.8],[16,'Cae solo la nueva','Cortas la primera en el 1.',0,0,1,1]],
+  g:['Cambiar de género sin cambiar de BPM, como de bass house a dubstep.','Que una suba en 8 compases y la otra en 16. El drop llega y la otra sigue subiendo.','Bájale un poco a los medios de la que entra para que no tape los redobles.']}],
+drops:[
+ {n:'Drop swap',T:16,a:[[0,8,'build']],b:[[0,8,'build'],[8,16,'drop']],ev:[
+  [0,'Suben las dos','La segunda va más bajita y sin graves. Las dos con 1 o 2 dB menos de ganancia.',1,1,0,.55],[4,'Últimos compases','Una mano en el fader de la primera, la otra en el LOW de la segunda.',1,1,0,.7],[8,'En el 1, corte','Cierras la primera en seco y la segunda cae completa.',0,0,1,1]],
+  g:['House, techno, EDM comercial, canciones con voz o muy llenas.','Que se te quede abierto el fader de la que sale.','Es la más limpia de las dos. Apréndete esta primero.']},
+ {n:'Double drop',T:24,a:[[0,8,'build'],[8,24,'drop']],b:[[0,8,'build'],[8,24,'drop']],ev:[
+  [0,'Suben las dos','Las dos con 1 o 2 dB menos. La segunda sin graves.',1,1,0,.8],[8,'Caen las dos','Dos drops, un solo bajo: el de la primera.',1,.95,0,.95],[16,'Le das el bajo a la otra','Cada 8 compases lo vas cambiando para que se mueva.',0,.95,1,.95]],
+  g:['Drum & bass, dubstep, minimal, techno con espacio.','Keys que chocan: aquí sí suenan las dos melodías enteras.','Uno o dos por set. Si lo haces siempre, deja de ser un momento.']}]};
+const knob=`<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><path d="M24 24V10"/></svg>`;
+document.head.insertAdjacentHTML('beforeend',`<style>
+.mix .seg{margin-bottom:var(--s4)}
+.lane{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:start}.lane+.lane{margin-top:10px}
+.lane>b{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font:600 15px var(--font-display);background:var(--accent-soft);color:var(--accent-2);margin-top:14px}.lane.lb>b{background:var(--brand-soft);color:var(--brand-2)}
+.lane canvas{width:100%;height:74px;display:block}.names{position:relative;height:24px;font-size:13px;color:var(--muted)}.names span{position:absolute;top:0;bottom:0;border-left:2px solid var(--border-2);padding-left:6px;white-space:nowrap;overflow:hidden;line-height:24px}
+.lanes{position:relative;cursor:pointer;touch-action:pan-y}.head{position:absolute;top:0;bottom:0;left:38px;right:0;pointer-events:none}.head i{position:absolute;top:26px;bottom:0;width:2px;margin-left:-1px;background:var(--white)}
+.marks{position:relative;height:26px;margin-left:38px}.marks span{position:absolute;transform:translateX(-2px);width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:500 13px var(--font-mono);background:var(--surface-3);color:var(--muted)}.marks .on{background:var(--white);color:var(--bg)}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:var(--s4);align-items:center;margin:var(--s4) 0}
+.dk{display:flex;gap:14px;align-items:center}.dk:last-child{justify-content:flex-end}.dk figure{margin:0;text-align:center;font-size:13px;color:var(--muted);line-height:1.2}.dk svg{width:44px;height:44px;display:block;margin:0 auto 4px}.dk circle{fill:var(--surface-3);stroke:var(--border-2);stroke-width:2}.dk path{stroke:var(--faint);stroke-width:4;stroke-linecap:round;transform-origin:24px 24px;transform:rotate(-135deg);transition:transform var(--dur) var(--ease-out),stroke var(--dur)}.dk .on path{transform:none;stroke:var(--accent-2)}.dk.db .on path{stroke:var(--brand-2)}
+.fd{width:8px;height:44px;border-radius:99px;background:var(--surface-3);position:relative;margin:0 auto 4px}.fd i{position:absolute;left:-10px;width:28px;height:10px;border-radius:3px;background:var(--text);bottom:calc(var(--v)*34px);transition:bottom var(--dur) var(--ease-out)}
+.pp{width:68px;height:68px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 0 0 5px var(--accent-soft);transition:var(--dur-fast)}.pp:hover{background:var(--accent-2)}.pp:active{transform:scale(.96)}.pp svg{width:30px;height:30px;fill:currentColor}
+.info{display:flex;justify-content:space-between;align-items:center;gap:var(--s4);font:400 14px var(--font-mono);color:var(--muted);margin-bottom:var(--s3)}.info label{display:flex;gap:10px;align-items:center;width:min(170px,44%)}.info label svg{flex:none}
+.evs{display:grid;gap:4px}.evs button{display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;width:100%;text-align:left;border:0;border-radius:var(--radius);background:transparent;padding:10px 12px;transition:background var(--dur-fast)}.evs button:hover{background:var(--surface-2)}.evs .on{background:var(--surface-3)!important}
+.evs i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:500 13px var(--font-mono);background:var(--surface-3);color:var(--muted)}.evs .on i{background:var(--white);color:var(--bg)}.evs span{color:var(--muted);font-size:15px;line-height:1.45}.evs b{display:block;color:var(--text);font-size:16px}
+.mix .g3{margin-top:var(--s5);padding-top:var(--s5);border-top:1px solid var(--border)}
+@media (max-width:480px){.dk{gap:10px}.dk svg{width:38px;height:38px}.ctl{gap:8px}.pp{width:60px;height:60px}.lane canvas{height:60px}}
+</style>`);
+$$('.mix').forEach(root=>{
+  const set=MIX[root.dataset.mix]; let m=set[0],pos=0,aA,aB;
+  const dk=(c,n)=>`<div class="dk ${c}"><figure class="lo">${knob}Bajos</figure><figure><div class="fd"><i></i></div>Fader</figure></div>`;
+  root.innerHTML=`<div class="seg" role="group" aria-label="Versiones">${set.map((x,i)=>`<button type="button" data-i="${i}">${x.n}</button>`).join('')}</div>
+  <div class="lanes"><div class="marks" aria-hidden="true"></div><div class="lane la"><b>1</b><div><canvas aria-hidden="true"></canvas><div class="names"></div></div></div><div class="lane lb"><b>2</b><div><canvas aria-hidden="true"></canvas><div class="names"></div></div></div><div class="head"><i></i></div></div>
+  <div class="ctl">${dk('da')}<button class="pp" type="button" aria-label="Reproducir">${PLAY}</button>${dk('db')}</div>
+  <div class="info"><span class="tp"></span><label title="Volumen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7"/></svg><input type="range" class="vl" min="0" max="1" step="0.05" aria-label="Volumen"></label></div>
+  <div class="evs"></div><div class="g3"></div>`;
+  const q=s=>$(s,root), T=()=>m.T*16;
+  const evAt=b=>{let e=0;m.ev.forEach((x,i)=>{if(b>=x[0]) e=i});return e};
+  let lastE=-1;
+  function paint(n,force){
+    pos=n; const b=n/16,p=n/T(),e=evAt(b),E=m.ev[e];
+    q('.head i').style.left=p*100+'%'; q('.tp').textContent=`Compás ${Math.floor(b)+1}.${(n>>2)%4+1} de ${m.T}`;
+    if(force||n%2===0){wave(q('.la canvas'),aA,p,tok('--accent'));wave(q('.lb canvas'),aB,p,tok('--brand'))}
+    if(force||e!==lastE){lastE=e;
+      $$('.evs button',root).forEach((x,i)=>{x.classList.toggle('on',i===e);i===e?x.setAttribute('aria-current','step'):x.removeAttribute('aria-current')}); $$('.marks span',root).forEach((x,i)=>x.classList.toggle('on',i===e));
+      q('.da .lo').classList.toggle('on',!!E[3]);q('.da .fd').style.setProperty('--v',E[4]);q('.db .lo').classList.toggle('on',!!E[5]);q('.db .fd').style.setProperty('--v',E[6]);}
+  }
+  let A,B;
+  const seq=new Seq({bpm:128,
+    setup(bus,from){const E=m.ev[evAt(from/16)];A=deck(bus,{root:45,kind:0,low:E[3],vol:E[4]});B=deck(bus,{root:52,kind:1,low:E[5],vol:E[6]})},
+    step(n,t,L){const b=Math.floor(n/16),s=n%16; if(s===0) m.ev.forEach(x=>{if(x[0]===b){A.set(x[3],x[4],t);B.set(x[5],x[6],t)}});
+      [[A,m.a],[B,m.b]].forEach(([d,secs])=>{const x=secAt(secs,b); if(x) part(d,x[2],b-x[0],x[1]-x[0],s,t,L)})},
+    paint:n=>paint(n), state(on){q('.pp').innerHTML=on?STOP:PLAY;q('.pp').setAttribute('aria-label',on?'Pausar':'Reproducir')}, end(){paint(0,true)}});
+  function load(i){
+    const was=seq.on; seq.stop(); m=set[i]; seq.total=T();
+    const low=(k)=>b=>m.ev[evAt(b)][k];
+    aA=amps(m.a,m.T,low(3)); aB=amps(m.b,m.T,low(5));
+    $$('.seg button',root).forEach((x,k)=>x.setAttribute('aria-pressed',String(k===i)));
+    const nm=secs=>secs.map(x=>`<span style="left:${x[0]/m.T*100}%;width:${(x[1]-x[0])/m.T*100}%">${N[x[2]]}</span>`).join('');
+    q('.la .names').innerHTML=nm(m.a); q('.lb .names').innerHTML=nm(m.b);
+    q('.marks').innerHTML=m.ev.map((x,k)=>`<span style="left:${x[0]/m.T*100}%">${k+1}</span>`).join('');
+    q('.evs').innerHTML=m.ev.map((x,k)=>`<button type="button" data-k="${k}"><i>${k+1}</i><span><b>${x[1]}</b>${x[2]}</span></button>`).join('');
+    q('.g3').hidden=!m.g; if(m.g) q('.g3').innerHTML=['Para qué sirve','Cuidado con','Ten en cuenta'].map((h,k)=>`<div><h3>${h}</h3><p>${m.g[k]}</p></div>`).join('');
+    paint(0,true); if(was) seq.start(0);
+  }
+  const seek=n=>{const on=seq.on;paint(clamp(n,0,T()-1),true);if(on) seq.start(pos)};
+  q('.seg').onclick=e=>{const b=e.target.closest('button');if(b) load(+b.dataset.i)};
+  q('.pp').onclick=()=>seq.on?seq.stop():seq.start(Math.floor(pos/4)*4);
+  q('.evs').onclick=e=>{const b=e.target.closest('button');if(!b) return;paint(m.ev[b.dataset.k][0]*16,true);seq.start(pos)};
+  q('.lanes').onclick=e=>{const r=q('.head').getBoundingClientRect();seek(Math.floor(clamp((e.clientX-r.left)/r.width,0,1)*m.T*4)*4)};
+  q('.vl').oninput=e=>{setVol(+e.target.value);$$('.vl').forEach(v=>v.value=e.target.value)}; q('.vl').value=vol;
+  redraw.add(()=>paint(pos,true)); load(0);
+});
+
+/* ---------- contador ---------- */
+$('#cCells').innerHTML=[1,2,3,4].map(p=>`<div><span>Frase ${p}</span>${'<i></i>'.repeat(8)}</div>`).join('');
+let bpm=store.get('ladob.bpm',128), cSound=true, taps=[];
+const cells=$$('#cCells i'),cg=$$('#cCells div'),cb=$$('#cBeats i');
+function cPaint(n){const b=n>>2,beat=b&3,bar=b>>2,ph=bar>>3;
+  cells.forEach((c,k)=>c.className=k===bar?'on':k<bar?'past':''); cg.forEach((g,k)=>g.className=k===ph?'cur':'');
+  cb.forEach((d,k)=>d.className=k===beat?(beat===0&&bar%8===0?'on uno':'on'):'');
+  $('#cBar').textContent=bar%8+1;$('#cBeat').textContent=beat+1;$('#cPh').textContent=ph+1}
+const cSeq=new Seq({bpm:()=>bpm,total:512,loop:true,
+  step(n,t,L,bus){if(n%4||!cSound) return;const bar=n>>4,beat=(n>>2)&3;tone(bus,t,beat===0?(bar%8===0?1760:1100):740,.06,beat===0?.5:.3)},
+  paint:n=>{if(n%4===0) cPaint(n)},state(on){$('#cPlay').textContent=on?'Parar':'Contar'}});
+$('#cPlay').onclick=()=>cSeq.on?cSeq.stop():cSeq.start(0);
+$('#cReset').onclick=()=>{cPaint(0);cSeq.start(0)};
+$('#cSnd').onclick=e=>{cSound=!cSound;e.currentTarget.textContent=cSound?'Quitar sonido':'Poner sonido';e.currentTarget.setAttribute('aria-pressed',String(cSound))};
+function setBpm(v){bpm=clamp(Math.round(v),80,180);$('#bpm').value=bpm;$('#cBpm').textContent=bpm;store.set('ladob.bpm',bpm);
+  const b=60/bpm,f=(x,d)=>x.toFixed(d).replace('.',',')+' s';$('#d1').textContent=f(b,2);$('#d2').textContent=f(b*4,1);$('#d3').textContent=f(b*32,0);$('#d4').textContent=f(b*128,0)}
+$('#bpm').oninput=e=>setBpm(+e.target.value);
+$('#cTap').onclick=()=>{const t=performance.now();if(taps.length&&t-taps.at(-1)>2000) taps=[];taps.push(t);taps=taps.slice(-8);if(taps.length>2) setBpm(60000*(taps.length-1)/(t-taps[0]))};
+setBpm(bpm);cPaint(0);
+
+/* ---------- partes de la canción ---------- */
+const SONG=[[0,16,'intro'],[16,32,'groove'],[32,48,'break'],[48,56,'build'],[56,88,'drop'],[88,104,'outro']];
+const PART={intro:['Intro','16 a 32 compases','Percusión y poco más. En pop son 4 u 8.','Es el lugar más fácil para entrar.'],groove:['Groove o verso','16 compases','Ya hay ritmo y bajo, o está cantando la historia.','Que no se junten dos versos cantados.'],break:['Breakdown','8 a 16 compases','Se va el bombo y queda la melodía o la voz.','Sin baterías que choquen, entrar aquí es cómodo.'],build:['Buildup','4, 8 o 16 compases','Redobles, filtros, todo sube. En pop es el precoro.','Aquí arranca un drop swap.'],drop:['Drop o coro','16 a 32 compases','Todo suena al tiempo.','Déjalo respirar al menos una frase antes de meter otra.'],outro:['Outro','16 a 32 compases','Se van quitando capas hasta quedar la percusión.','Tu salida. Está hecho para cruzarse con un intro.']};
+let pSel=4;
+$('#segs').innerHTML=SONG.map((s,i)=>`<button type="button" data-i="${i}" style="flex:${s[1]-s[0]} 1 0">${N[s[2]]}</button>`).join('');
+$('#parts').innerHTML=SONG.map((s,i)=>{const p=PART[s[2]];return `<li><button class="pb" type="button" data-i="${i}" aria-label="Oír ${p[0]}">${PLAY}</button><div><h3>${p[0]}</h3><small>${p[1]}</small></div><div><p>${p[2]}</p><p style="color:var(--text)">${p[3]}</p></div></li>`}).join('');
+const sA=amps(SONG,104);
+const sDraw=f=>{const s=SONG[pSel];wave($('#songCv'),sA.map((v,i)=>v),f==null?null:(s[0]+f*(s[1]-s[0]))/104,tok('--accent'))};
+let sD; const sSeq=new Seq({bpm:128,total:128,setup(b){sD=deck(b,{root:45})},step(n,t,L){part(sD,SONG[pSel][2],n>>4,8,n%16,t,L)},paint:n=>sDraw(n/128),state(on){$$('#parts .pb').forEach((b,i)=>{const me=on&&i===pSel;b.innerHTML=me?STOP:PLAY;b.classList.toggle('on',me)})},end(){sDraw()}});
+function sel(i,play){if(play&&sSeq.on&&i===pSel){sSeq.stop();return}sSeq.stop();pSel=i;$$('#segs button').forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));$$('#parts li').forEach((b,k)=>b.classList.toggle('on',k===i));sDraw();if(play) sSeq.start(0)}
+$('#segs').onclick=$('#parts').onclick=e=>{const b=e.target.closest('button');if(b) sel(+b.dataset.i,true)};
+sel(4);redraw.add(()=>sDraw());
+
+/* ---------- juego: encontrar el 1 ---------- */
+let gD,gOff=0,gS=0,gLastHit=-9,gLay=0;
+const LAY=[[1,1,0,0],[1,1,1,0],[1,1,1,1],[1,0,1,0],[0,1,0,1],[1,1,0,1]];
+const gSeq=new Seq({bpm:128,total:0,setup(b){gD=deck(b,{root:45})},
+  step(n,t,L){const g=n+gOff,bar=(g>>4)%8,s=g%16,ph=g>>7;if(bar===0&&s===0){crash(gD,t)} const l=LAY[(ph+gLay)%LAY.length],fill=bar===7&&s>=12;
+    if(l[0]&&s%4===0&&!fill) kick(gD,t,.95);if(l[1]&&s%4===2) hat(gD,t,true);if(s===4||s===12) clap(gD,t,.3);if(fill) clap(gD,t,.16+.07*(s-12));
+    if(l[2]&&[2,6,7,10,14].includes(s)) tone(gD,t,midi(33+(s===7?12:0)),L*.9,.55,'sawtooth',420); if(l[3]&&[0,6,8,12].includes(s)) MINOR3.forEach(k=>tone(gD,t,midi(69+k),L,.07,'sawtooth',2400))},
+  state(on){$('#gPlay').textContent=on?'Parar':'Empezar';$('#gHit').disabled=!on;if(!on&&gS<3) $('#gMsg').textContent='Dale play y cierra los ojos.'}});
+$('#gPlay').onclick=()=>{if(gSeq.on){gSeq.stop();return}gS=0;$('#gStreak').textContent=0;gLay=Math.floor(Math.random()*6);gOff=16*(1+Math.floor(Math.random()*4));gLastHit=-9;gSeq.start(0);$('#gMsg').textContent='Cuenta, y toca en el 1.'};
+$('#gHit').onclick=()=>{ if(!gSeq.at) return; const now=ac.currentTime-(ac.outputLatency||0),g=gSeq.at[1]+gOff+(now-gSeq.at[0])/gSeq.len(),ph=Math.round(g/128),d=(g-ph*128)/4;
+  if(ph===gLastHit&&Math.abs(d)<=1) return; const a=Math.abs(d),k=Math.round(a);
+  if(a<=.75){gS++;gLastHit=ph;$('#gMsg').textContent=gS>=3?'Tres seguidas. Ya lo oyes.':['Ese era.','¡Eso!','Clavado.'][gS%3]}
+  else{gS=0;$('#gMsg').textContent=k>=12?'Ibas por la mitad de la frase. Espera el crash y cuenta desde ahí.':`${k} tiempo${k===1?'':'s'} ${d<0?'antes':'tarde'}.`}
+  $('#gStreak').textContent=gS;$('#gStreak').style.color=gS>=3?'var(--accent-2)':''};
+
+/* ---------- keys ---------- */
+const MI=['Abm','Ebm','Bbm','Fm','Cm','Gm','Dm','Am','Em','Bm','F#m','C#m'],MA=['B','F#','Db','Ab','Eb','Bb','F','C','G','D','A','E'];
+const kn=k=>(k.l==='A'?MI:MA)[k.n-1], kc=k=>k.n+k.l, W=(n,d)=>mod(n-1+d,12)+1, OP=l=>l==='A'?'B':'A';
+const pcOf=k=>mod((k.l==='A'?8:11)+7*(k.n-1),12), scale=k=>new Set((k.l==='A'?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11]).map(x=>(x+pcOf(k))%12));
+const shared=(a,b)=>{const B=scale(b);return [...scale(a)].filter(x=>B.has(x)).length};
+const MV=[
+ ['safe','La misma',k=>[{n:k.n,l:k.l}],'Mismas 7 notas. No puede chocar.'],
+ ['safe','Cambio de letra',k=>[{n:k.n,l:OP(k.l)}],k=>k.l==='A'?'Mismas notas, otro ánimo: se pone más alegre.':'Mismas notas, otro ánimo: se oscurece.'],
+ ['safe','Un número más',k=>[{n:W(k.n,1),l:k.l}],'Sube un poquito, casi sin que se note.'],
+ ['safe','Un número menos',k=>[{n:W(k.n,-1),l:k.l}],'Baja un poquito y se pone más profunda.'],
+ ['safe','En diagonal',k=>[{n:W(k.n,1),l:OP(k.l)},{n:W(k.n,-1),l:OP(k.l)}],'Cambia una sola nota y además el ánimo.'],
+ ['alt','+2, un tono arriba',k=>[{n:W(k.n,2),l:k.l}],'Empujón claro camino al pico. Cruce corto. Hacia abajo (−2) suele desinflar la pista.'],
+ ['alt','+7, un semitono arriba',k=>[{n:W(k.n,7),l:k.l}],'El truco del último coro del pop. Casi no comparten notas: corta en seco en el 1, o crúzalas solo en percusión.'],
+ ['alt','Misma raíz',k=>[{n:W(k.n,k.l==='A'?3:-3),l:OP(k.l)}],'El bajo queda en la misma nota y cambia todo lo de arriba. Cruce corto.']];
+let ka=store.get('ladob.ka',{n:8,l:'A'}),kb=store.get('ladob.kb',{n:9,l:'A'}),slot='b';
+{const P=(r,a)=>{const t=(a-90)*Math.PI/180;return (200+r*Math.cos(t)).toFixed(1)+' '+(200+r*Math.sin(t)).toFixed(1)};let h='';
+ for(const l of ['B','A']){const [r1,r2]=l==='B'?[130,197]:[62,128];for(let n=1;n<=12;n++){const c=n*30,[x,y]=P((r1+r2)/2,c).split(' ');
+  h+=`<g tabindex="0" role="button" data-k="${n+l}" aria-label="${n}${l}, ${kn({n,l})}"><path d="M${P(r2,c-15)}A${r2} ${r2} 0 0 1 ${P(r2,c+15)}L${P(r1,c+15)}A${r1} ${r1} 0 0 0 ${P(r1,c-15)}Z"/><text x="${x}" y="${+y}">${n}${l}</text><text x="${x}" y="${+y+14}">${kn({n,l})}</text></g>`}}
+ $('#wheel').innerHTML=h}
+const rel=(a,b)=>{for(const m of MV) if(m[2](a).some(x=>x.n===b.n&&x.l===b.l)) return m; return null};
+const parseK=s=>({n:parseInt(s),l:s.at(-1)});
+function keyDraw(){
+  store.set('ladob.ka',ka);store.set('ladob.kb',kb);
+  $$('#wheel g').forEach(g=>{const k=parseK(g.dataset.k),m=rel(ka,k),isA=kc(k)===kc(ka),isB=kc(k)===kc(kb);g.setAttribute('class',isA?'a':isB?'b':m?m[0]:'')});
+  $('#kA').textContent=kc(ka);$('#nA').textContent=kn(ka);$('#kB').textContent=kc(kb);$('#nB').textContent=kn(kb);$('#mvK').textContent=kc(ka);
+  $$('#slots button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===slot)));
+  const m=rel(ka,kb),sh=shared(ka,kb),T=m?(m[0]==='safe'?'Pegan bien':'Se puede, pero corto'):(sh>=5?'En duda':'Van a pelear');
+  let fix=''; if(!m||m[0]!=='safe'){const f=[1,-1,2,-2].map(s=>[s,{n:W(kb.n,7*s),l:kb.l}]).find(([s,k])=>rel(ka,k)?.[0]==='safe');
+    fix=f?`<p>Si la quieres a la fuerza, ${f[0]>0?'súbele':'bájale'} ${Math.abs(f[0])} semitono${Math.abs(f[0])>1?'s':''} a la que entra: queda en ${kc(f[1])}.</p>`:'<p>Ni moviéndola 2 semitonos queda cómoda. Crúzalas en pura percusión o corta en seco.</p>'}
+  $('#verd').innerHTML=`<h3>${T}</h3><div class="shared" aria-hidden="true">${[...Array(7)].map((_,i)=>`<i class="${i<sh?'on':''}"></i>`).join('')}</div><p>Comparten ${sh} de 7 notas. ${m?(typeof m[3]==='function'?m[3](ka):m[3]):'No es ninguno de los movimientos conocidos, así que óyelas antes de confiar.'}</p>${fix}`;
+  $('#moves').innerHTML=MV.map(m=>`<li><div class="ks">${m[2](ka).map(k=>`<button type="button" data-k="${kc(k)}" aria-label="Poner ${kc(k)} como la que entra">${kc(k)}</button>`).join('')}</div><div><h3>${m[1]}</h3><p>${typeof m[3]==='function'?m[3](ka):m[3]}</p></div></li>`).join('');
+}
+function pickKey(k){if(slot==='a'){ka=k;slot='b'}else kb=k;keyDraw();if(kSeq.on) kSeq.start(0)}
+$('#wheel').onclick=e=>{const g=e.target.closest('g');if(g) pickKey(parseK(g.dataset.k))};
+$('#wheel').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){const g=e.target.closest('g');if(g){e.preventDefault();pickKey(parseK(g.dataset.k))}}};
+$('#slots').onclick=e=>{const b=e.target.closest('button');if(b){slot=b.dataset.s;keyDraw()}};
+$('#moves').onclick=e=>{const b=e.target.closest('button');if(!b) return;kb=parseK(b.dataset.k);keyDraw();kWho='ab';kSeq.start(0);$('#wheel').scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
+let kWho='ab';
+const near=(pc,base)=>base+mod(pc-base,12);
+const kSeq=new Seq({bpm:112,total:64,
+  step(n,t,L,bus){const bar=n>>4,s=n%16;for(const [w,k,hi] of [['a',ka,0],['b',kb,1]]){if(!kWho.includes(w)) continue;const r=near(pcOf(k),hi?57:52),min=k.l==='A',ch=[0,min?3:4,7],ar=min?[0,3,7,10,12,10,7,3]:[0,4,7,9,12,9,7,4];
+    if(s===0) pad(bus,t,ch.map(x=>r+x),L*16,.055); if(s%2===0) tone(bus,t,midi(r+12+ar[(s/2+bar*(hi?3:0))%8]),L*1.8,.11,hi?'square':'triangle',hi?2200:0); if(s%8===0) tone(bus,t,midi(near(pcOf(k),33)),L*7,.3,'triangle')}
+    if(s%4===0) hat(bus,t,false,.06)},
+  state(on){const tx={a:'Oír la primera',b:'Oír la segunda',ab:'Oír las dos juntas'};$$('#kPlay button').forEach(b=>b.textContent=on&&b.dataset.w===kWho?'Parar':tx[b.dataset.w])}});
+$('#kPlay').onclick=e=>{const b=e.target.closest('button');if(!b) return;if(kSeq.on&&kWho===b.dataset.w){kSeq.stop();return}kWho=b.dataset.w;kSeq.start(0)};
+keyDraw();
+$('#pK').innerHTML=['A','B'].flatMap(l=>[...Array(12)].map((_,i)=>`<option value="${i+1}${l}">${i+1}${l} · ${kn({n:i+1,l})}</option>`)).join('');$('#pK').value='8A';
+function pitch(){const k=parseK($('#pK').value),p=+$('#pP').value,s=12*Math.log2(1+p/100),r=Math.round(s),off=Math.abs(s-r),to={n:W(k.n,7*r),l:k.l},c=x=>String(x).replace('.',',');
+  $('#pV').textContent=(p>0?'+':'')+c(p)+'%';
+  $('#pO').textContent=r?`${kc(k)} → ${kc(to)}`:kc(k);
+  const sm=`${c(Math.abs(s).toFixed(2))} semitonos ${s>0?'arriba':'abajo'}`;
+  $('#pT').textContent=p===0?'Sin cambio.':off<=.15?(r?`Son ${sm}: cae casi exacto en ${kn(to)}. Búscale pareja desde ${kc(to)}.`:`Son ${sm}. Ni se nota.`):`Son ${sm}. Queda entre dos notas, así que va a sonar desafinada con casi cualquier otra. Prende Master Tempo.`}
+$('#pK').oninput=$('#pP').oninput=pitch;pitch();
+
+/* ---------- energía ---------- */
+const enBars=v=>`<span class="en" aria-hidden="true">${[...Array(10)].map((_,i)=>`<i class="${i<v?'on':''}" style="height:${9+i*2.3}px"></i>`).join('')}</span>`;
+const LV=[['1 y 2','Ambiente','Texturas, casi nada de percusión.','Para cuando apenas llega gente.'],['3 y 4','Arranque','Batería completa, pero tranquila. Breaks largos.','Warm-up y comienzo de sets largos.'],['5 y 6','Base','Bombo y bajo firmes, breaks cortos.','La mayoría del set vive aquí. Sostiene el baile sin cansar.'],['7 y 8','Tensión','Subidas grandes, voces, melodías que se quedan.','Para empujar hacia el pico.'],['9 y 10','Clímax','Buildups largos y drops a reventar.','Hora pico. Pocas, para que cuenten.']];
+$('#lad').innerHTML=LV.map((l,i)=>`<li><button class="pb" type="button" data-i="${i}" aria-label="Oír nivel ${l[0]}">${PLAY}</button><div>${enBars((i+1)*2)}</div><div><h3>${l[0]} · ${l[1]}</h3><p>${l[2]} <span style="color:var(--text)">${l[3]}</span></p><small>${'★'.repeat(i+1)} en rekordbox</small></div></li>`).join('');
+let eL=0,eD;const eSeq=new Seq({bpm:128,total:128,setup(b){eD=deck(b,{root:45,vol:[1,1,.9,.82,.78][eL]})},
+  step(n,t,L){const s=n%16,bar=n>>4,v=eL;
+    if(s===0&&(v<2||bar%4===0)) pad(eD,t,[57,60,64],L*16,v?.04:.07); if(v===0&&s%8===0) tone(eD,t,midi(69+[0,7,3,10][(n/8)%4]),L*6,.07,'triangle');
+    if(v>0&&s%4===0) kick(eD,t,v>1?1:.5); if(v>0&&s%4===2) hat(eD,t,v>1,v>1?.2:.09); if(v>1&&(s===4||s===12)) clap(eD,t,.35);
+    if(v>1&&[2,6,7,10,14].includes(s)) tone(eD,t,midi(33+(s===7?12:0)),L*.9,.55,'sawtooth',v>3?700:420);
+    if(v>2&&s%2) hat(eD,t,false,.13); if(v>2&&[0,6,8,12].includes(s)) MINOR3.forEach(k=>tone(eD,t,midi(69+k),L,.07,'sawtooth',2600));
+    if(v>3){noise(eD,t,.05,s%2?.1:.17,'highpass',9500);if([3,6,11,14].includes(s)) MINOR3.forEach(k=>tone(eD,t,midi(81+k),L*.8,.04,'square',3200));if(bar%2&&s>=8) clap(eD,t,.1+.03*(s-8))}},
+  state(on){$$('#lad li').forEach((x,i)=>{const me=on&&i===eL;x.classList.toggle('on',me);$('.pb',x).classList.toggle('on',me);$('.pb',x).innerHTML=me?STOP:PLAY})}});
+$('#lad').onclick=e=>{const b=e.target.closest('button');if(!b) return;const i=+b.dataset.i;if(eSeq.on&&eL===i){eSeq.stop();return}eSeq.stop();eL=i;eSeq.start(0)};
+
+/* ---------- apretar el loop ---------- */
+const RP=[1,2,4,12];
+$('#reps').innerHTML=RP.map(n=>`<div>${'<i></i>'.repeat(n)}</div>`).join('')+'<div class="drop">Drop</div>';
+let lD;const lSeq=new Seq({bpm:128,total:128,setup(b){lD=deck(b,{root:45})},
+  step(n,t,L){const bar=n>>4,s=n%16;if(bar>=4){part(lD,'drop',bar-4,4,s,t,L);return}
+    const win=bar===0?16:bar===1?8:bar===2?4:s<8?2:1,k=s%win,st=bar*.6; // mismo pedacito, cada vez más corto
+    if(k===0){MINOR3.forEach(x=>tone(lD,t,midi(69+x),L*Math.min(3,win*.9),.2,'sawtooth',1500+st*1500));clap(lD,t,.6)} else if([3,6,10,12].includes(k)) MINOR3.forEach(x=>tone(lD,t,midi(69+x+({3:-2,6:0,10:3,12:-2})[k]),L*1.6,.15,'sawtooth',1600));
+    if(s===0) noise(lD,t,L*16,.1+.1*bar,'bandpass',500+700*bar,1200+700*bar)},
+  paint(n){const b=Math.min(4,n>>4);$$('#reps>div').forEach((d,i)=>d.classList.toggle('on',i===b))},state(on){$('#tGoLoop').textContent=on?'Parar':'Oírlo';if(!on) $$('#reps>div').forEach(d=>d.classList.remove('on'))}});
+$('#tGoLoop').onclick=()=>lSeq.on?lSeq.stop():lSeq.start(0);
+
+/* ---------- curva del set ---------- */
+const CV={olas:[3,3,4,5,5,6,4,4,5,6,7,8],recta:[1,2,3,4,4,5,6,6,7,8,9,10],plano:Array(12).fill(6)};
+let curve=store.get('ladob.curva',null);if(!Array.isArray(curve)||curve.length!==12) curve=CV.olas.slice();
+$('#curve').innerHTML=curve.map((_,i)=>`<button type="button" data-i="${i}" role="slider" aria-valuemin="1" aria-valuemax="10"><i></i><b></b></button>`).join('');$('#xs').innerHTML=curve.map((_,i)=>`<span>${i+1}</span>`).join('');
+function cDraw(){
+  $$('#curve button').forEach((b,i)=>{const v=curve[i];b.firstChild.style.height=v*10+'%';b.lastChild.textContent=v;b.setAttribute('aria-valuenow',v);b.setAttribute('aria-label',`Canción ${i+1}`)});store.set('ladob.curva',curve);
+  const w=[],mx=Math.max(...curve),mn=Math.min(...curve),top=curve.findIndex((v,i)=>v>=9&&i<8);
+  const j=curve.findIndex((v,i)=>i&&v-curve[i-1]>2);if(j>0) w.push(`De la ${j} a la ${j+1} saltas de ${curve[j-1]} a ${curve[j]}. Mete algo en la mitad.`);
+  if(top>=0) w.push(`La ${top+1} ya es un ${curve[top]}. Después de eso, ¿qué te queda para el final?`);
+  if(mx-mn<2) w.push('Todo está en el mismo nivel. Baja una y sube otra para que se sienta el movimiento.');
+  else if(curve.every((v,i)=>!i||v>=curve[i-1])) w.push('Solo sube. Baja un escalón en algún punto para que la gente respire.');
+  $('#cW').innerHTML=w.length?w.map(t=>`<li>${ALERT}<span>${t}</span></li>`).join(''):`<li class="ok">${CHECK}<span>Aguanta: sube por olas y guarda lo fuerte para el final.</span></li>`}
+{const c=$('#curve');let act=null;const put=e=>{const r=act.getBoundingClientRect();curve[act.dataset.i]=clamp(Math.ceil((r.bottom-e.clientY)/r.height*10),1,10);cDraw()};
+ c.onpointerdown=e=>{act=e.target.closest('button');if(act){act.setPointerCapture(e.pointerId);put(e)}};c.onpointermove=e=>{if(act) put(e)};c.onpointerup=c.onpointercancel=()=>act=null;
+ c.onkeydown=e=>{const b=e.target.closest('button'),d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(b&&d){e.preventDefault();curve[b.dataset.i]=clamp(curve[b.dataset.i]+d,1,10);cDraw()}}}
+$$('[data-c]').forEach(b=>b.onclick=()=>{curve=CV[b.dataset.c].slice();cDraw()});cDraw();
+
+/* ---------- tu programa ---------- */
+const RB=[['rb-0','Analysis › Track Analysis › Mode','Normal','Para electrónica el BPM no cambia. Dynamic solo con funk, disco o baterías en vivo.'],['rb-1','Analysis › BPM Range','El de tu género','Así no te lee un DnB a 87 ni un house a 65. Para DnB, por ejemplo, 98–195.'],['rb-2','Analysis › High Precision BeatGrid','Prendido','Se demora más, pero encuentra mejor el primer golpe.'],['rb-3','Track Analysis Setting','BPM/Grid, Key, Phrase y Vocal','Todo en una sola pasada.'],['rb-4','Analysis › CUE Analysis','Set to 1.1Bars','Te deja el primer cue puesto al comienzo.'],['rb-5','View › Layout','Phrase (Full & Enlarged Waveform)','Dibuja las secciones sobre la onda.'],['rb-6','View › Waveform › Color','3Band','Ves dónde hay bajo y dónde hay voz. Si vas a tocar en CDJ viejos, RGB.'],['rb-7','View › Beat Count Display','Count to the next MEMORY CUE (Bars)','Te cuenta los compases que faltan para el próximo aviso.'],['key-alpha','View › Key display format','Alphanumeric','Muestra 8A en vez de Am.'],['key-traffic','View › Traffic Light','Prendido','Pinta de verde las canciones que pegan con la que suena.'],['rb-8','DJ System › My Settings','Quantize 1 Beat, Auto Cue, Hot Cue Auto Load, Beat Jump 16, Load Lock','Expórtalo a la USB y cualquier CDJ queda como tu casa.']];
+const VD=[['vd-key','keyDisplay','Harmonic','Muestra 8A en vez de Am. También cambia si haces clic en la key del deck.'],['vd-diff','Columna Key Difference','Agrégala al navegador','Chulo brillante: pega. Chulo oscuro: pega si la mueves un semitono.'],['vd-beat','beatCounterRange','32','El contador viene en 16. Con 32 cuenta una frase completa y sabes cuándo viene el 1.'],['vd-mt','masterTempo','Prendido','Cambias la velocidad sin cambiar el tono.'],['vd-akey','autoKey','Apagado','Prendido, te mueve la key solo hasta un semitono al cargar. Mejor decidirlo tú.'],['vd-gain','autoGain','Prendido','Nivela el volumen al cargar. Sirve mucho si tu controladora no trae ganancia por canal.'],['vd-zero','zeroDB','Pruébalo si se te va a rojo','Baja un poco todo para que dos canciones juntas no distorsionen.'],['vd-q','quantizeSetCue y quantizeLoop','Prendidos','Los cues y loops caen en el golpe aunque tu dedo llegue tarde.'],['vd-load','loadSecurity','Que pregunte','Para no reemplazar por accidente la que está sonando.'],['vd-user','Columnas User 1 y User 2','Agrégalas al navegador','Ahí DJ hub escribe el subgénero y la energía.']];
+const setL=a=>a.map(x=>`<li><input type="checkbox" id="s-${x[0]}" data-ck="${x[0]}"><label for="s-${x[0]}"><div><span class="p">${x[1]}</span><span class="v">${x[2]}</span></div><p>${x[3]}</p></label></li>`).join('');
+$('#setR').innerHTML=setL(RB);$('#setV').innerHTML=setL(VD);
+let soft=store.get('ladob.soft','vdj');
+function setSoft(v){soft=v;store.set('ladob.soft',v);$$('[data-soft]').forEach(e=>e.hidden=e.dataset.soft!==v);$$('.soft button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===v)))}
+$$('.soft').forEach(s=>s.onclick=e=>{const b=e.target.closest('button');if(b) setSoft(b.dataset.v)});setSoft(soft);
+
+/* ---------- cues ---------- */
+const CS=[[0,16,'intro'],[16,48,'groove'],[48,64,'break'],[64,96,'drop'],[96,112,'break'],[112,144,'drop'],[144,160,'outro']];
+const CU=[[0,'Intro'],[16,'Entrada'],[48,'Break 1'],[64,'Drop 1',1],[96,'Break 2'],[112,'Drop 2',1],[null,'Drop 3',1],[144,'Outro']];
+const TIP={0:'empieza la canción.',16:'entra el bombo completo.',48:'arranca el break. Faltan 16 para el drop: lanza la otra.',64:'cae el drop.',96:'segundo break, otra oportunidad para lanzarla.',112:'segundo drop.',144:'quedan 16 compases de bombo. Ve saliendo.'};
+const cA=amps(CS,160);
+$('#pads').innerHTML=CU.map((c,i)=>`<button type="button" data-p="${c[0]??''}" class="${c[2]?'dr':''} ${c[0]==null?'off':''}" ${c[0]==null?'disabled':''}><b>${i+1}</b><span>${c[1]}</span><small>${c[0]==null?'vacío':'compás '+(c[0]+1)}</small></button>`).join('');
+function cueDraw(){const v=+$('#cR').value,cv=$('#cueCv');$('#cPos').textContent=Math.min(160,v+1);wave(cv,cA,v/160,tok('--accent'));
+  const w=cv.clientWidth,h=cv.clientHeight,g=cv.getContext('2d');if(w){CU.forEach((c,i)=>{if(c[0]==null) return;const x=Math.max(1,c[0]/160*w);g.fillStyle=tok(c[2]?'--accent-2':'--brand-2');g.fillRect(x-1,0,2,h*.72);g.beginPath();g.roundRect(x-1,0,19,19,4);g.fill();g.fillStyle=tok('--bg');g.font='500 13px "Fira Code",monospace';g.fillText(i+1,x+4.5,14)});g.fillStyle=tok('--white');g.fillRect(v/160*w-1,0,2,h)}
+  const nx=CU.find(c=>c[0]!=null&&c[0]>v);$('#cN').textContent=nx?nx[0]-v:'0';$('#cL').textContent=nx?`compases para ${nx[1]}: ${TIP[nx[0]]}`:'Ya pasaste todos los cues. Si la otra no está sonando, necesitas el loop de abajo.'}
+$('#cR').oninput=cueDraw;$('#pads').onclick=e=>{const b=e.target.closest('button');if(b){$('#cR').value=b.dataset.p;cueDraw()}};redraw.add(cueDraw);
+
+/* ---------- práctica ---------- */
+const BL=[['Oído a ciegas',5,'Tapa la pantalla. Cuenta de a 8 compases y di en voz alta qué parte viene.','Adivinas el 1 en 3 canciones seguidas.'],['Cuadrar sin sync',8,'Dos canciones a ±5 BPM. Suelta la segunda en el 1 y arréglala con el jog y el pitch.','32 compases pegados sin volver a tocar el pitch.'],['Una sola técnica',8,'Bass swap, drop swap o apretar el loop. Escoge una y repítela con las mismas dos canciones.','Salen limpias 4 de 5.'],['Mini set grabado',8,'3 o 4 canciones sin parar. En una, corre la pista un tiempo a propósito y arréglala.','La recuperas en 4 compases y no paras.'],['Oírte',6,'Aléjate de los equipos, cierra los ojos y escucha la grabación como si fuera de otro.','Anotas dos fallos, abajo.']];
+$('#blk').innerHTML=BL.map(b=>`<li><h3>${b[0]}</h3><span class="m">${b[1]} min</span><p>${b[2]}</p><p class="ok">Pasas si: ${b[3][0].toLowerCase()+b[3].slice(1)}</p></li>`).join('');
+const TOT=BL.reduce((a,b)=>a+b[1]*60,0);let ti=0,tl=BL[0][1]*60,te=0,tI,wl=null;
+const mm=s=>{s=Math.max(0,Math.ceil(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+function ding(ns){try{const c=audio();ns.forEach((f,i)=>tone(out,c.currentTime+.05+i*.17,f,.2,.5))}catch(e){}}
+function tDraw(){const d=ti>=BL.length,b=BL[ti],rest=d?0:tl+BL.slice(ti+1).reduce((a,x)=>a+x[1]*60,0),fresh=!tr&&ti===0&&tl===BL[0][1]*60;
+  $('#tName').textContent=d?'Listo por hoy':`${ti+1}. ${b[0]}`;$('#tClock').textContent=d?'00:00':mm(tl);$('#tOk').textContent=d?'Anota los dos fallos y mañana seguimos.':b[2];$('#tTot').textContent=`Quedan ${mm(rest)} de 35:00`;$('#tBar').style.width=(TOT-rest)/TOT*100+'%';
+  $$('#blk li').forEach((l,i)=>{l.classList.toggle('on',i===ti);l.classList.toggle('fin',i<ti)});$('#tGo').textContent=tr?'Pausar':d?'Otra vez':fresh?'Iniciar':'Seguir';$('#tSkip').disabled=d}
+function tStop(){tr=false;tell();clearInterval(tI);wl?.release?.().catch(()=>{});wl=null}
+function tTick(){let now=Date.now(),ch=false;while(tr&&now>=te){ti++;ch=true;if(ti>=BL.length){tStop();tl=0}else te+=BL[ti][1]*60000}if(tr) tl=(te-now)/1000;if(ch) ding(ti>=BL.length?[659,880,1319]:[880,1175]);tDraw()}
+$('#tGo').onclick=()=>{if(ti>=BL.length){ti=0;tl=BL[0][1]*60}if(tr){tl=(te-Date.now())/1000;tStop();tDraw();return}audio();tr=true;tell();te=Date.now()+tl*1000;tI=setInterval(tTick,250);navigator.wakeLock?.request('screen').then(w=>{if(tr) wl=w;else w.release()}).catch(()=>{});tDraw()};
+$('#tSkip').onclick=()=>{if(ti>=BL.length) return;ti++;if(ti>=BL.length){tStop();tl=0}else{tl=BL[ti][1]*60;te=Date.now()+tl*1000}tDraw()};
+$('#tRe').onclick=()=>{tStop();ti=0;tl=BL[0][1]*60;tDraw()};tDraw();
+let log=store.get('ladob.log',[]);if(!Array.isArray(log)) log=[];
+function lDraw(){const u=$('#log');u.textContent='';log.forEach((x,i)=>{const li=document.createElement('li'),t=document.createElement('time'),p=document.createElement('p'),b=document.createElement('button');t.textContent=new Date(x.t).toLocaleDateString('es-CO',{day:'numeric',month:'short'});p.textContent=x.f.join(' · ');b.type='button';b.className='icon-btn';b.setAttribute('aria-label','Borrar esta nota');b.innerHTML='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';b.onclick=()=>{log.splice(i,1);store.set('ladob.log',log);lDraw()};li.append(t,p,b);u.append(li)})}
+$('#lf').onsubmit=e=>{e.preventDefault();const f=[$('#f1').value.trim(),$('#f2').value.trim()].filter(Boolean);if(!f.length){$('#lMsg').textContent='Escribe al menos uno.';return}log.unshift({t:Date.now(),f});log=log.slice(0,30);const ok=store.set('ladob.log',log);$('#lMsg').textContent=ok?'Guardado.':'Este navegador no deja guardar. Cópialos en otro lado.';e.target.reset();dSave();lDraw()};
+/* el borrador sobrevive a una recarga */
+const dSave=()=>store.set('ladob.draft',[$('#f1').value,$('#f2').value]);{const d=store.get('ladob.draft',[]);$('#f1').value=d[0]||'';$('#f2').value=d[1]||''}$('#lf').oninput=dSave;lDraw();
+
+/* ---------- algo suena mal ---------- */
+const ER=[['Suena embarrado y el bombo no pega','Hay dos bajos a la vez.','Baja del todo el LOW de la que entra y cámbialos en el 1 de una frase.','tipos','Oír el cambio de bajos'],['Los bombos van pegados, pero suena a accidente','Entraste a mitad de frase.','Espera el próximo cambio fuerte, cuenta 8 compases y lanza en el 1.','fraseo','Contar frases'],['Se oye un bombo doble, «ba-dum»','Las pistas están corridas unos milisegundos.','Empuja o frena con el jog, en toques cortos. Si pasa en todas, revisa la rejilla.','rekordbox','Revisar la rejilla'],['Toca corregir el pitch todo el tiempo','La rejilla o el BPM de esa canción están mal.','Déjala sonar sin sync y arregla la rejilla en la casa.','rekordbox','Revisar la rejilla'],['Suena áspero y los drops no tienen fuerza','Estás en rojo. El limitador aplasta todo.','Baja la ganancia hasta que los picos queden en amarillo. Empareja las dos antes de mezclar.','drops','Cuidar el volumen'],['Las melodías pelean','Las keys chocan.','Acorta el cruce y déjalo en pura percusión, o corta en seco.','camelot','Ver qué pega'],['Hay dos personas cantando','Se juntaron dos voces.','Quita la voz de una con stems, o espera un pedazo instrumental.','tipos','Qué hacer con las voces'],['La mezcla se siente eterna','Pasaste de 32 compases cruzando las dos.','Si vienen cargadas, 8 o 16 son suficientes. Decide la salida antes de entrar.','tipos','Ver transiciones'],['El eco o el filtro ya cansan','Van en todas las mezclas.','Máximo uno por transición. Haz las próximas tres sin nada.','avanzadas','Trucos que sí'],['La pista se fue apagando','Gastaste lo fuerte muy temprano o vas plano.','Baja dos canciones, deja respirar y vuelve a subir por escalones.','opening','Armar la curva']];
+const flat=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function eDraw(q=''){const f=flat(q),l=ER.filter(x=>!f||(' '+flat(x.slice(0,3).join(' '))).includes(' '+f));$('#er').innerHTML=l.length?l.map(x=>`<li><div><h3>${x[0]}</h3><p>${x[1]}</p></div><div><p class="fix">${x[2]}</p><a href="#${x[3]}">${x[4]}</a></div></li>`).join(''):'<li><p>No tengo nada con esa palabra. Prueba con «bajo», «voz» o «bombo».</p></li>'}
+$('#eq').oninput=e=>eDraw(e.target.value);eDraw();
+
+/* ---------- videos (los 21 enlaces abren; revisados en diciembre de 2026) y glosario ---------- */
+const VI=[['Contar frases y oído',[['Beats, Bars & Phrases (how to count music)','DJ TLM TV','fFcml2J5ElE'],['Phrase Mixing Explained for Beginners','Zeeshan Khamis','_O-yX9MnGMw'],['How to Beatmatch by EAR (without the screen)','Off The Rack Jack','HGqG8tCDP-g']]],['Mezclar en key',[['How To Mix In Key: The Complete Harmonic Mixing Guide','Club Ready DJ School','q1eCtkmy_JM'],['The Ultimate Guide to Mixing in Key for DJs','Nick Spinelli','Ypou-YcnCzM']]],['Transiciones',[['Should Intro Outro Mixing Be Banned? 3 Better Ways to Mix','Club Ready DJ School','twmgqCrYv8Y'],['DJ Transitions Masterclass: Phrasing, EQ & Filters','Club Ready DJ School','Fd9jEpFG6II']]],['Energía y sets',[['Warm Up DJ Set','Club Ready DJ School','FEBYWSNWGzM'],['Mixing Techniques For Warm Up Sets','Crossfader','K2lhX2CViG4'],['How to Structure a DJ Set: Pacing, Phrasing & Energy Flow','The Star Machine','3ESk1o2cVOo']]],['rekordbox y cues',[['10 Essential rekordbox Settings You Need to Know','Crossfader','n5di8dvYFh4'],['9 Rekordbox Settings That Will Improve Your DJing','Off The Rack Jack','ZWmX_tdVkJE'],['Hot Cues VS Memory Cues','Club Ready DJ School','yyenMeOt1cc']]],['Drop swap y double drop',[['How to perform Drop Mixing','Crossfader','FxGgM5BqTKg'],['How To Double Drop: Drum & Bass DJ Tutorial','Crossfader','NsXOw75GY7M'],['Easy Drop Swap Technique for Beginners','DJ Phil Harris','LhEgCLAt4qQ']]],['Practicar y no dañarla',[['The Only 5 DJ Drills You Need To Practice Everyday','Crossfader','h7fw6I56Tpk'],['7 Worst DJ Mistakes That Could Ruin Your Career','DJ Carlo','uxoTvbNqEcs']]],['Trucos',[['I wish I knew these looping techniques when I started DJing','Crossfader','sa4hGzYdHwM'],['How to DJ Like James Hype','DJ Carlo','NCi-fNp3vAI'],['DDJ-1000: Key Sync, Key Shift and Keyboard Mode','AlphaTheta','pRuuNv-Uu0w']]]];
+$('#vd').innerHTML=VI.map(([g,l])=>`<h2>${g}</h2><ul class="plain card">${l.map(v=>`<li><a href="https://www.youtube.com/watch?v=${v[2]}" target="_blank" rel="noopener">${PLAY}<span><b>${v[0]}</b><span>${v[1]}</span></span></a></li>`).join('')}</ul>`).join('');
+$('#gl').innerHTML=[['Bass swap','Pasar los graves de una canción a la otra en un mismo golpe.'],['Beatgrid o rejilla','Las líneas que el programa pone sobre cada golpe. Si están mal, todo lo automático queda mal.'],['Beatmatching','Dejar las dos canciones a la misma velocidad y con los bombos pegados.'],['Crossfader','El fader horizontal que pasa de un deck al otro.'],['Downbeat','El primer golpe de un compás.'],['Headroom','El aire que queda antes de llegar a rojo.'],['LOW, MID, HIGH','Las perillas de graves, medios y agudos de cada canal.'],['Master Tempo','Cambiar la velocidad sin cambiar el tono. También se llama Key Lock.'],['Riser','Ese sonido que va subiendo antes del drop.'],['Stems','Separar la voz, la batería y lo demás de una canción ya hecha.'],['Trim o ganancia','El volumen de entrada de cada canal, antes del fader.'],['Warm-up','Tocar primero y calentar la pista para el que sigue.']].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+
+/* ---------- casillas guardadas (misma llave que la versión anterior) ---------- */
+const ck=store.get('pmx-checks',{});$$('[data-ck]').forEach(i=>{i.checked=!!ck[i.dataset.ck];i.onchange=()=>{ck[i.dataset.ck]=i.checked;store.set('pmx-checks',ck)}});
+
+onShow.secciones=()=>sDraw();onShow.cues=cueDraw;
+for(const id of ['inicio','tipos','drops']) onShow[id]=()=>redraw.forEach(f=>f());
+addEventListener('hashchange',route);route();document.fonts?.ready.then(()=>redraw.forEach(f=>f()));
+}
+</script>
+</body>
+</html>

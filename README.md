@@ -85,6 +85,7 @@ Más detalle en [docs/USO.md](docs/USO.md).
 - Clasifica por género con un modelo de IA que corre en tu equipo.
 - Aprende cómo organizas tú: compara cada canción con las que ya tienes y con dónde guardas al mismo artista.
 - Limpia nombres y tags, agrega la carátula y detecta repetidas y previews de 30 s.
+- DJ huh?: una guía de mezcla con ejemplos que se oyen, dentro de la app, que se actualiza sola.
 - Biblioteca con filtros, tags propios (`#warmup`, `#peak`), reproductor con onda y editor manual.
 - Edición por lote: cambia carpeta, energía, artista o etiquetas de varias canciones a la vez.
 - Lo editado a mano no lo pisa un reanálisis.

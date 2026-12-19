@@ -47,6 +47,28 @@ Llevar a otra máquina (el portátil, o la persona con la que se comparte) los m
 ### Criterio de éxito (pendiente)
 Extender el mismo flujo de exportar, filtrar datos personales, respaldar y aplicar con un botón a Rekordbox.
 
+## 6. DJ huh? conectada con tu biblioteca
+
+### Para qué
+Que la guía use tu música y no solo ejemplos: pasar de una canción o una lista al tema que le sirve.
+
+### Hoy
+- DJ huh? ya es una vista de la app y se actualiza sola (ver [USO.md](USO.md) y [TECHNICAL.md](TECHNICAL.md)), pero no sabe qué canciones tienes.
+- Corre aislada, en su propio puerto y sin token. La app y la guía solo se hablan con mensajes.
+
+### Decisiones
+- La guía no llama a la API de la app: la app le manda por mensaje solo el dato que necesita (una key, una lista de energías).
+
+### Por decidir
+- Si vale la pena antes o después de la curva del set (idea 4), que cubre parte de lo mismo.
+
+### Etapas
+1. Desde una canción, «Ver qué pega» abre la rueda en su key.
+2. Desde una lista, la curva del set con su energía real.
+
+### Criterio de éxito
+Clic derecho en una canción en 8A, «Ver qué pega», y la rueda aparece con 8A sonando.
+
 ## Otros
 
 - Soporte completo para Linux (instalador, selector de carpetas, notificaciones) y exportar a Mixxx.

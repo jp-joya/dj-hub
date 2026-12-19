@@ -77,7 +77,7 @@ La sesión principal (Opus) **interpreta, planea, delega, verifica e integra**. 
 ## Estructura
 
 - `djhub/`: el paquete. Entrada en `__main__.py`: `python -m djhub --app` abre la ventana, y `run`, `organize`, `analyze`, `hardware`, `export`, `import`, `recuperar` y `mover-rutas` funcionan por consola (ver el docstring).
-  - `core/`: pipeline, cola, links, YouTube, organizador, catálogo, géneros, aprendizaje, faltantes, VPN, avisos, actualización de yt-dlp y `app_update.py` (autoactualización).
+  - `core/`: pipeline, cola, links, YouTube, organizador, catálogo, géneros, aprendizaje, faltantes, VPN, avisos, actualización de yt-dlp, `app_update.py` (autoactualización) y `huh.py` (guía DJ huh?).
   - `analyzer/`: audio, estructura (grid, secciones, cues), energía, tonalidad, género (MAEST), VirtualDJ, recuperación y reubicación.
   - `ui/server.py` (servidor en `127.0.0.1` con token por sesión) y `ui/static/index.html` (HTML, CSS y JS sin framework ni build).
   - `exporters.py` (rekordbox XML, paquetes), `share/` (scripts que van dentro de los paquetes), `hardware.py`.
@@ -115,6 +115,10 @@ La sesión principal (Opus) **interpreta, planea, delega, verifica e integra**. 
 - Antes de escribir hace un backup en `backups-djhub/` junto a `database.xml` (guarda los últimos 10). Escribe a un `.tmp`, lo valida y recién ahí lo reemplaza. Usa saltos de línea CRLF.
 - No pisa los cues manuales (salvo con `--forzar-cues`). BPM y tonalidad solo se sobrescriben si la config lo pide (`sobrescribir_bpm_key`); con `bpm_dudoso` (y BPM no manual) se escribe solo la tonalidad.
 - Reconecta las canciones que el organizador movió de carpeta, para que no pierdan su historial. Lo que se mueve desde la Biblioteca o con «Sincronizar» cambia de ruta en `database.xml` (`vdj.registrar_movidas`); con VirtualDJ abierto queda pendiente en `data/vdj_rutas_pendientes.json` y se escribe al cerrarlo.
+
+**Guía DJ huh?** (`core/huh.py`, `ui/static/huh.html`)
+- Se sirve en su propio puerto (otro origen) y sin token: su HTML puede venir de internet y no debe poder leer el token ni llamar a la API de la app. No la sirvas desde `H`.
+- Cada cambio de `huh.html` sube `djhuh-version`; si no, las apps no lo toman. Se publica en la rama `guia` (ver `docs/DESPLIEGUE.md`).
 
 **Sharing** (`sharing/`)
 - La nube nunca borra música local, y bajar nunca pisa un archivo: si el nombre choca, «(compartida)».
@@ -180,7 +184,7 @@ Cada documento tiene un público y un contenido. Que no se pisen:
 - Nunca hagas `git push`, `git pull` ni `git merge` entre `main` y `origin/main`. Fallan o publican el historial privado.
 - Los tags `vX.Y.Z` (locales y en GitHub) apuntan a los commits **públicos**. Nunca empujes un tag que apunte a un commit de desarrollo.
 - Todo lo que esté en git se publica en la próxima versión. Lo personal va en archivos ignorados (`CLAUDE.local.md`, `config/*.json`, `data/`).
-- Ramas: solo `main`. Una rama de trabajo se borra en cuanto esté integrada.
+- Ramas: solo `main`, salvo `guia` en GitHub (huérfana, un solo archivo; nunca se mezcla con `main`). Una rama de trabajo se borra en cuanto esté integrada.
 
 ## Versionado
 

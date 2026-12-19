@@ -8,9 +8,13 @@ DJ hub tiene su propia ventana, con barra de título propia: arrastra desde el l
 
 ## La barra lateral
 
-Las secciones (Descarga, Procesamiento, Biblioteca y Sharing) están en la barra de la izquierda. El botón de arriba (o `Ctrl` + `B`) la cierra a solo iconos; con el mouse o el teclado sobre un icono ves su nombre. Se recuerda cómo la dejaste. Al abrir la app aparece primero el logo y luego entra todo junto.
+Las secciones (Descarga, Procesamiento, Biblioteca, Sharing y DJ huh?) están en la barra de la izquierda. El botón de arriba (o `Ctrl` + `B`) la cierra a solo iconos; con el mouse o el teclado sobre un icono ves su nombre. Se recuerda cómo la dejaste. Al abrir la app aparece primero el logo y luego entra todo junto.
 
 Los avisos en rojo (errores) no se cierran solos: se quitan con la ✕ o con `Esc`. Los demás desaparecen en unos segundos.
+
+## DJ huh?
+
+La guía de mezcla de DJ hub (frases, Camelot, bass swap, cues y una rutina de práctica, con ejemplos que se oyen) vive en su propia pantalla de la barra lateral. Se actualiza sola cuando hay internet, sin esperar una versión nueva de la app, y sin internet funciona igual con la copia que ya tienes. Las casillas y la práctica que marques se guardan en este equipo.
 
 ## Procesar links
 

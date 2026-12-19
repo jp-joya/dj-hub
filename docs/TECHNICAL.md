@@ -16,6 +16,7 @@ dj-hub/
 │  │  ├─ componentes.py  componentes opcionales (análisis, género): estado e instalación
 │  │  ├─ organizer.py    descarga (yt-dlp), nombres, tags, duplicados, mover, revisión
 │  │  ├─ youtube.py      búsqueda de equivalentes en YouTube
+│  │  ├─ huh.py          guía «DJ huh?»: actualización desde GitHub y su servidor propio
 │  │  └─ genres.py       estilos de MAEST -> familias -> carpetas
 │  ├─ analyzer/
 │  │  ├─ track.py        análisis de una canción para el flujo
@@ -87,6 +88,17 @@ Sin link, "Procesar" organiza lo que ya esté en la bandeja (`Nuevas`).
 ## VPN (`core/vpn.py`)
 
 Busca un adaptador de VPN conectado (OpenVPN TAP/Wintun/DCO, WireGuard…). Ignora Tailscale, ZeroTier y las redes virtuales, que no cambian el país. Opcional: `vpn.check_country` + `vpn.home_country` consulta el país de la IP en ipinfo.io (apagado por defecto). La UI muestra la luz y `/api/run` pide confirmación si está apagada.
+
+## Guía DJ huh? (`core/huh.py`)
+
+La guía es un HTML autónomo (`ui/static/huh.html`) que la app muestra en un iframe de la vista `huh`. Declara su versión en `<meta name="djhuh-version" content="N">` (entero; mayor = más nueva).
+
+- **Actualización.** `actual()` devuelve la de mayor versión entre la incluida y la descargada en `<datos>/huh.html` (empate: la incluida; una descargada ilegible o sin meta se ignora). `revisar(force=False)` baja `URL` (rama `guia` del repo público; `DJHUB_GUIA_URL` la cambia para pruebas) con timeout corto y `If-None-Match`, máximo una vez cada 4 minutos salvo `force`, con un lock. Solo guarda (a `.tmp` + `config.reemplazar`) si pesa ≤ 2 MB, es UTF-8, trae la meta y su versión supera la actual. Los errores de red se tragan; un 404 es normal. Con `DJHUB_NOUPDATE` no sale a internet.
+- **Otro puerto, otro origen.** Como el HTML puede venir de internet, no se sirve desde el servidor de la app, donde su JavaScript podría leer el token de sesión. `servir()` levanta otro `ThreadingHTTPServer` en `127.0.0.1:8766` (si está ocupado, uno libre) que solo responde `GET /` con `actual()`, rechaza otro `Host` y manda CSP (`connect-src 'none'`, sin red salvo las fuentes de Google; `frame-ancestors` solo `127.0.0.1`). No importa `TOKEN` ni comparte el handler `H`. El puerto fijo importa: el progreso de la guía vive en el `localStorage` de ese origen.
+- **API** (con token): `GET /api/huh` → `{url, version}` (inmediata, sin red; `url` vacía si el servidor de la guía no arrancó) y `POST /api/huh/revisar` → llama a `revisar()` y devuelve lo mismo.
+- **Vista** (`index.html`): el iframe se crea al abrir la vista por primera vez, con `src = url?app=1&v=<versión>#<última vista>`, y se conserva al cambiar de vista. Al abrir pide `/api/huh`, muestra la guía y revisa en segundo plano; mientras la vista está abierta, repite cada 5 minutos. Si llega una versión mayor recarga el iframe (misma vista), pero espera si la guía está ocupada (`busy`).
+- **Mensajes.** Con `?app=1` la guía manda al padre `{djhuh:1, playing, busy, view}` (al abrir, al cambiar de vista, al sonar o parar y con el temporizador); `busy` incluye el temporizador de práctica. El padre valida `source`, `origin` y la forma del dato (`view` solo `[a-z0-9-]{1,40}`). Le manda `{djhub:"stop"}` al salir de la vista o cuando suena el reproductor de la app; si la guía empieza a sonar, el padre pausa el suyo.
+- Publicar una versión nueva de la guía: ver `DESPLIEGUE.md`.
 
 ## Búsqueda en YouTube (`core/youtube.py`)
 
@@ -334,6 +346,7 @@ python -m djhub import <paquete.zip>
 ## Seguridad
 
 - El servidor escucha solo en `127.0.0.1`, revisa el `Host` y exige un token aleatorio por sesión en cada llamada.
+- La guía DJ huh? puede venir de internet: va en su propio puerto (otro origen), sin token y con CSP restrictiva, para que su JavaScript no pueda llamar a la API de la app. Ver «Guía DJ huh?».
 - Nada se borra: las repetidas van a `_papelera/<fecha>/`.
 - `database.xml` se valida antes de reemplazarlo y siempre queda un backup.
 

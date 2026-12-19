@@ -220,7 +220,33 @@ gh release upload "v$V" instalador\Output\DJhub-Setup.exe -R jp-joya/dj-hub --cl
 | «Windows protegió tu PC» al instalar | El instalador no está firmado. *Más información > Ejecutar de todas formas*. |
 | La instalación falla en el equipo de alguien | Pídele `instalador\instalar.log`, dentro de la carpeta donde instaló DJ hub. |
 
+## Publicar la guía sin release
+
+La guía «DJ huh?» se actualiza sola en las apps instaladas desde la rama pública `guia`, que es huérfana (un solo archivo, `huh.html`) y nunca se mezcla con `main`.
+
+1. Edita `djhub/ui/static/huh.html` y **sube el número** de `<meta name="djhuh-version">` (mayor = más nueva; si no sube, las apps no la toman).
+2. Commit normal en `main` local.
+3. Publica ese archivo como `huh.html` en `guia` sin cambiar de rama ni tocar el árbol de trabajo (PowerShell):
+
+```powershell
+git fetch origin guia 2>$null
+$blob = git hash-object -w djhub/ui/static/huh.html
+$env:GIT_INDEX_FILE = Join-Path $env:TEMP "djhuh-index"     # índice aparte: no toca el tuyo
+Remove-Item $env:GIT_INDEX_FILE -ErrorAction SilentlyContinue
+git update-index --add --cacheinfo "100644,$blob,huh.html"
+$tree = git write-tree
+Remove-Item $env:GIT_INDEX_FILE; Remove-Item Env:GIT_INDEX_FILE
+$padre = git rev-parse --verify -q origin/guia
+if ($padre) { $commit = git commit-tree $tree -p $padre -m "Guía DJ huh? $(Get-Date -Format yyyy-MM-dd)" }
+else        { $commit = git commit-tree $tree -m "Guía DJ huh?" }
+git push origin "${commit}:refs/heads/guia"
+```
+
+No armes el árbol con `"…" | git mktree`: PowerShell agrega un retorno de carro y el archivo quedaría con otro nombre.
+
+El raw de GitHub puede tardar hasta 5 minutos en reflejarlo y las apps lo revisan cada 5 minutos. El release normal sigue llevando la copia incluida, que sirve sin internet.
+
 ## Ramas
 
 - Trabaja en `main` local. Si abres una rama para algo grande, intégrala en `main` y bórrala con `git branch -d <rama>`.
-- En GitHub solo debe existir `main`. Para ver qué hay: `git ls-remote origin`.
+- En GitHub solo debe existir `main`, más `guia` (la guía DJ huh?, ver arriba). Para ver qué hay: `git ls-remote origin`.
