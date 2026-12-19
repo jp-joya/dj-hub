@@ -94,7 +94,7 @@ La sesión principal (Opus) **interpreta, planea, delega, verifica e integra**. 
 - Los previews de ~30 s no entran a la colección.
 - `.webm` y `.opus` se convierten a m4a.
 - El nombre queda como `Artista - Título`.
-- **Género**: se decide por palabras clave, artistas y sellos de la config, más lo que aprende de cómo ordena el usuario (`core/learn.py`) y MAEST. Lo dudoso va a la cola de revisión.
+- **Género**: se decide por palabras clave, artistas y sellos de la config, más lo que aprende de cómo ordena el usuario (`core/learn.py`) y MAEST (cada estilo cuenta con su género padre de Discogs). Lo que no se parece a nada de su biblioteca no se manda a una carpeta cualquiera, y una familia clara sin carpeta propia va a revisión. Lo dudoso va a la cola de revisión.
 
 **Analizador** (`analyzer/`)
 - **Estructura** (`structure.py`): energía de graves (35–130 Hz) por compás, en dB.
@@ -102,7 +102,7 @@ La sesión principal (Opus) **interpreta, planea, delega, verifica e integra**. 
   - Break = 4 compases o más sin full.
   - «Stop» = el bajo cae más de 20 dB, aunque sea 1 compás.
   - Todo se alinea a compases y frases.
-- **Grid**: se usa el de VirtualDJ si encaja con el audio. Si no, uno propio: barrido de 95 a 205 BPM, con preferencia por ~145 y por BPM enteros; duplica (medio tiempo) solo si el bombo también pega en los medios pulsos.
+- **Grid**: se usa el de VirtualDJ si encaja con el audio. Si no, uno propio: barrido de 95 a 205 BPM, con preferencia por ~145 y por BPM enteros; duplica (medio tiempo) solo si el bombo también pega en los medios pulsos. Las familias lentas (reggaeton, hip hop, cumbia) tienen un rango de BPM dentro del cual se elige el tempo por repetición de compás; la electrónica no tiene rango y no se toca.
 - **Energía** (1–10): combina BPM percibido, volumen, densidad de percusión, brillo, distorsión y proporción de kick. Se calibra contra la biblioteca para que dé una distribución en campana.
 - **Género**: MAEST (`mtg-upf/discogs-maest-30s-pw-73e-ts`, 400 estilos de Discogs) sobre ventanas de 30 s en los drops. El extractor de espectrograma está replicado en `genre.py`, sin código remoto. Licencia CC BY-NC-SA: **uso no comercial**.
 - **8 hot cues con nombre**, siempre en el mismo pad: 1 Intro, 2 Entrada, 3 Break 1, 4 Drop 1, 5 Break 2, 6 Drop 2, 7 Drop 3, 8 Outro (16 compases antes del final del kick).
@@ -110,16 +110,17 @@ La sesión principal (Opus) **interpreta, planea, delega, verifica e integra**. 
 
 **VirtualDJ** (`analyzer/vdj.py`)
 - User 1 = subgénero, User 2 = energía `01`–`10`, hot cues en los pads 1–8.
+- Las listas van a `MyLists` de la carpeta principal de VirtualDJ (registro `HomeFolder`), no junto a `database.xml`, que es solo la base de datos por disco. Con `DJHUB_DATA` (pruebas) no se escriben salvo que `analyzer.virtualdj_home` fije otra carpeta.
 - VirtualDJ tiene que estar cerrado: si está abierto, pisa el archivo al salir. La herramienta lo detecta.
 - Antes de escribir hace un backup en `backups-djhub/` junto a `database.xml` (guarda los últimos 10). Escribe a un `.tmp`, lo valida y recién ahí lo reemplaza. Usa saltos de línea CRLF.
-- No pisa los cues manuales (salvo con `--forzar-cues`). BPM y tonalidad solo se sobrescriben si la config lo pide (`sobrescribir_bpm_key`).
+- No pisa los cues manuales (salvo con `--forzar-cues`). BPM y tonalidad solo se sobrescriben si la config lo pide (`sobrescribir_bpm_key`); con `bpm_dudoso` (y BPM no manual) se escribe solo la tonalidad.
 - Reconecta las canciones que el organizador movió de carpeta, para que no pierdan su historial. Lo que se mueve desde la Biblioteca o con «Sincronizar» cambia de ruta en `database.xml` (`vdj.registrar_movidas`); con VirtualDJ abierto queda pendiente en `data/vdj_rutas_pendientes.json` y se escribe al cerrarlo.
 
 **Sharing** (`sharing/`)
 - La nube nunca borra música local, y bajar nunca pisa un archivo: si el nombre choca, «(compartida)».
 - Cada persona escribe solo en lo suyo (`usuarios/<nombre>/`, `miembros/<id>.json` lo escriben los *managers*): no hay un archivo central que dos puedan pisar.
 - La organización de carpetas va por persona en `usuarios/<nombre>/organizacion.json`; lo bajado va por defecto a «Sin clasificar» y «Sincronizar» nunca mueve desde carpetas excluidas ni hacia «Sin clasificar».
-- Las llaves van cifradas con DPAPI en `config/sharing.json`. Todo lo de la API de Cloudflare vive en `sharing/cloudflare.py`.
+- Las llaves van cifradas con DPAPI en `config/sharing.json`. Todo lo de la API de Cloudflare vive en `sharing/cloudflare.py` y lo de la API de Google Drive en `sharing/drive.py`.
 - Las pruebas usan `sharing.backend: "local"` (una carpeta como nube), nunca Cloudflare real.
 
 ## Interfaz
@@ -132,6 +133,7 @@ La sesión principal (Opus) **interpreta, planea, delega, verifica e integra**. 
 ## Desarrollo
 
 - Entorno: `setup.bat` crea `.venv` e instala dependencias; `djhub.bat` abre la app.
+- Lo pesado (librosa, soundfile, torch, onnxruntime, transformers) es opcional (`core/componentes.py`) y se importa solo dentro de la función que lo usa, nunca arriba de un módulo que cargan el servidor, el catálogo, Sharing o los exportadores. Si falta un componente, se avisa con `ComponenteFaltante` (o `{"falta": id}` hacia la UI); la lectura, Sharing y exportar no lo necesitan.
 - Pruebas: `.venv\Scripts\python -m unittest discover -s tests` (con `PYTHONUTF8=1`). pytest no está instalado en el `.venv`. Una prueba que importe el servidor o Sharing pone `DJHUB_SIN_AVISOS=1` al inicio del archivo: si no, los trabajos terminados lanzan avisos reales de Windows.
 - Si cambias el matching de YouTube, agrega el caso a `tests/fixtures/youtube_cases.json`.
 - Para reemplazar un archivo (escritura atómica) usa `config.reemplazar(tmp, destino)`, no `os.replace`: en Windows el destino puede estar abierto un instante por otro hilo o el antivirus y falla con «Acceso denegado».
@@ -205,3 +207,4 @@ El procedimiento completo, con comandos, verificación, cómo deshacer y errores
 ## Pendientes conocidos
 
 - Funciones futuras: ver `docs/ROADMAP.md`. Arreglos y deuda técnica: ver `docs/MEJORAS.md`.
+- **Google Drive en Sharing (implementado, sin probar con Google real).** Está hecho el backend (`sharing/drive.py`, `drive_login.py`), las invitaciones `djhub2:`, las rutas `/api/sharing/drive/*` y el asistente de la interfaz; funciona contra un Drive falso (`tests/fake_drive_cuentas.py`). Para continuar: (1) crear el proyecto de Google Cloud y poner `client_id` y `client_secret` en `sharing.drive` (guía en `docs/DESPLIEGUE.md`; sin ellos la opción Drive queda deshabilitada), (2) probar con dos cuentas reales (lista en `docs/MEJORAS.md`), (3) decidir si el `client_id` y el secreto van en `config.example.json` para los demás usuarios. Límites conocidos y diseño: `docs/TECHNICAL.md`, sección Sharing → Drive. No se hace push ni release de esto hasta probarlo.

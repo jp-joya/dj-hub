@@ -21,7 +21,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 from djhub import config as hubcfg
-from djhub.analyzer import audio, energy, structure, vdj
+from djhub.analyzer import audio, energy, vdj   # `structure` (librosa) se importa dentro de las funciones
 
 ANALYSIS_VERSION = 2
 AUDIO_EXT = {".mp3", ".m4a", ".aac", ".opus", ".ogg", ".flac", ".wav", ".aiff", ".aif"}
@@ -52,6 +52,9 @@ def carry_over(prev: dict, r: dict):
         r["manual"] = prev["manual"]
     if prev.get("equivalente"):                   # la marca de «bajada de YouTube» también sobrevive
         r["equivalente"] = prev["equivalente"]
+    for k in ("carpeta_ok", "compartida", "tags"):   # la carpeta que elegiste, lo bajado de Sharing y tus etiquetas
+        if k in prev and k not in r:
+            r[k] = prev[k]
 
 def log(*a):
     print(*a, flush=True)
@@ -83,16 +86,57 @@ def list_audio(root, exclude):
     return sorted(out)
 
 
-def structure_job(path, grid):
-    """Corre en un proceso aparte (CPU)."""
-    from djhub.analyzer import key
+def structure_job(path, grid, rango=None, con_key=True):
+    """Corre en un proceso aparte (CPU). `rango`: BPM del género, si ya se conoce (core/genres.py)."""
+    from djhub.analyzer import structure
     y = audio.load(path, structure.SR)
-    r = structure.analyze(y, grid=grid)
-    try:
-        r["key"] = key.detect(y, structure.SR)
-    except Exception:
-        pass
+    r = structure.analyze(y, grid=grid, rango=rango)
+    if con_key:
+        from djhub.analyzer import key
+        try:
+            r["key"] = key.detect(y, structure.SR)
+        except Exception:
+            pass
     return r
+
+
+def genre_settings():
+    """Ajustes de género de la configuración (familias, carpetas...)."""
+    from djhub.core import genres
+    return genres.settings(hubcfg.load_raw({}) or {})
+
+
+def ajustar_tempo(r, carpeta, S, rehacer):
+    """El género se sabe después de la estructura. Con la familia ya conocida (carpeta o estilos) y con rango,
+    siempre se vuelve a calcular la estructura con el rango (`rehacer(rango)` -> estructura nueva, que conserva el género y la tonalidad de `r`). Marca `tempo_revisado` (para no repetirlo) y `bpm_dudoso`."""
+    from djhub.core import genres
+    fam = genres.tempo_family(carpeta, r.get("genero"), S)
+    rango = genres.RANGOS_BPM.get(fam)
+    if rango:
+        if "bpm" in (r.get("manual") or {}):
+            return r
+        try:
+            nuevo = rehacer(rango)
+        except Exception:               # sin el ajuste se queda el BPM de siempre, pero no es fiable
+            r["bpm_dudoso"] = True
+            return r
+        for k in ("genero", "key"):
+            if k in r:
+                nuevo[k] = r[k]
+        r = nuevo
+        r["tempo_revisado"] = fam
+    elif genres.tempo_dudoso(fam, r.get("bpm")):
+        r["bpm_dudoso"] = True
+    return r
+
+
+def top_folder(p, music):
+    """Carpeta de primer nivel de `p` dentro de la música ('' si está suelta)."""
+    try:
+        parts = Path(p).relative_to(music).parts
+    except ValueError:
+        return ""
+    return parts[0] if len(parts) > 1 else ""
 
 
 def add_genre(path, r):
@@ -147,7 +191,8 @@ def main(argv=None):
     db_path = Path(args.vdj or vdj.database_for(music, cfg["virtualdj_db"]) or "__sin_virtualdj__")
     if not args.vdj and cfg["virtualdj_db"] and str(db_path) != cfg["virtualdj_db"] and db_path.exists():
         log(f"VirtualDJ guarda las canciones de {music.drive} en {db_path}: uso esa (la configurada es de otro disco).")
-    use_genre = cfg["genero"] and not args.sin_genero
+    from djhub.core import componentes
+    use_genre = cfg["genero"] and not args.sin_genero and componentes.instalado("genero")
 
     def to_db(p):  # ruta tal como la guarda VirtualDJ
         if args.mapear:
@@ -181,19 +226,27 @@ def main(argv=None):
             db.relink(to_db(p), p.stat().st_size, exists_db)
         if getattr(db, "relinked", 0):
             log(f"  {db.relinked} canciones movidas reconectadas con su historial de VirtualDJ")
+    from djhub.core import genres
+    gS = genre_settings()
     todo = []
     for p in files:
         st = p.stat()
         c = cache.get(to_db(p))
         if args.reanalizar or not c or c.get("version") != ANALYSIS_VERSION or \
                 c.get("size") != st.st_size or abs(c.get("mtime", 0) - st.st_mtime) > 1 or \
-                (use_genre and "genero" not in c):
+                (use_genre and "genero" not in c) or genres.tempo_pendiente(c, top_folder(p, music), gS):
             todo.append(p)
     if args.limite:
         todo = todo[:args.limite]
     if args.solo_escribir:
         todo = []
     log(f"{len(files)} canciones en {music} — {len(todo)} por analizar")
+    if todo:
+        try:
+            componentes.exigir("analisis")
+        except componentes.ComponenteFaltante as e:
+            log(f"{e}: instálalo desde la app (Descargar canciones) o con setup.bat.")
+            return 1
 
     if use_genre and todo:
         try:
@@ -217,6 +270,8 @@ def main(argv=None):
                 r = fut.result()
                 if use_genre:
                     add_genre(p, r)
+                r = ajustar_tempo(r, top_folder(p, music), gS, lambda rg, p=p: structure_job(
+                    str(p), db.grid(to_db(p)) if db else None, rg, con_key=False))
                 st = p.stat()
                 prev = cache.get(key, {})
                 r.update({"version": ANALYSIS_VERSION, "size": st.st_size, "mtime": st.st_mtime})
@@ -275,7 +330,7 @@ def main(argv=None):
             return 2
         movidas = vdj.pendientes()          # lo que DJ hub movió con VirtualDJ abierto: ahora, con su historial
         db.mover(movidas)
-        n_tags = n_cues = n_manual = n_missing = n_added = n_tempo = 0
+        n_tags = n_cues = n_manual = n_missing = n_added = n_tempo = n_dudosos = 0
         overwrite = cfg.get("sobrescribir_bpm_key") or args.sobrescribir_bpm_key
         from djhub.analyzer import rekordbox_keys as rbk
         raw_cfg = hubcfg.load_raw({}) or {}
@@ -310,7 +365,10 @@ def main(argv=None):
                 vk = rbk.apply(k, v, raw_cfg) or v
                 g = v.get("grid") or {}
                 anchor = g.get("anchor") if g.get("periodo") and abs(g["periodo"] - 60.0 / v["bpm"]) < 0.002 else None
-                n_tempo += db.set_tempo_key(k, v["bpm"], anchor, (vk.get("key") or {}).get("key", ""))
+                dudoso = bool(v.get("bpm_dudoso")) and "bpm" not in (v.get("manual") or {})
+                if dudoso:       # BPM poco fiable (género lento): VirtualDJ conserva el suyo; solo se escribe la tonalidad
+                    n_dudosos += 1
+                n_tempo += db.set_tempo_key(k, v["bpm"], anchor, (vk.get("key") or {}).get("key", ""), solo_key=dudoso)
             if cues is not None:
                 n_cues += 1
                 v["escrito_vdj"] = {"cues": sorted((c[0], round(c[2], 3)) for c in cues)}
@@ -321,6 +379,8 @@ def main(argv=None):
         log(f"\nVirtualDJ actualizado: energía/género en {n_tags} canciones, hot cues en {n_cues}.")
         if n_tempo:
             log(f"  BPM/tonalidad de DJ hub escritos en {n_tempo} canciones.")
+        if n_dudosos:
+            log(f"  {n_dudosos} canciones con BPM poco fiable (género lento): solo se escribió la tonalidad, el BPM se queda como lo tiene VirtualDJ.")
         if n_manual:
             log(f"  {n_manual} canciones ya tenían cues tuyos: no los toqué (usa --forzar-cues para reemplazar).")
         if n_added:

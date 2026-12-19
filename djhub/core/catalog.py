@@ -7,6 +7,7 @@ import os
 import shutil
 from pathlib import Path
 
+from djhub.core import genres as G
 from djhub.core import organizer as om
 from djhub.core import pipeline
 
@@ -26,6 +27,14 @@ def name_ok(p: Path) -> bool:
 def _is_fallback(folder: str) -> bool:
     return folder.casefold() in (om.C["genre"].get("fallback", "Sin clasificar").casefold(),
                                  om.C["default_genre"]["folder"].casefold())
+
+
+def _top_folder(p: Path) -> str:
+    """Carpeta de género de una canción: la de primer nivel dentro de la biblioteca (aunque esté en una subcarpeta)."""
+    try:
+        return p.resolve().relative_to(om.C["root"].resolve()).parts[0]
+    except (ValueError, IndexError):
+        return p.parent.name
 
 
 def _suggest_folder(p: Path, v: dict, folder: str) -> str:
@@ -68,7 +77,7 @@ def scan() -> dict:
                 v = rbk.apply(p, v or {}, om.C["raw"]) or None
             st = p.stat()
             fresh = bool(v) and v.get("version") == ANALYSIS_VERSION and v.get("size") == st.st_size
-            analyzed = fresh and bool(v.get("cues") or v.get("bpm"))
+            analyzed = fresh and bool(v.get("cues") or v.get("bpm")) and not G.tempo_pendiente(v, folder, S)
             suggested = ""
             if analyzed and v.get("genero"):
                 a, t = (p.stem.split(" - ", 1) + [""])[:2] if " - " in p.stem else ("", p.stem)
@@ -103,7 +112,7 @@ def scan() -> dict:
               "sin_cues": sum(not r["cues"] for r in rows),
               "key_dudosa": sum(r["key_doubt"] for r in rows),
               "nombre_sucio": sum(not r["name_ok"] for r in rows),
-              "genero_distinto": sum(r["analyzed"] and not r["genre_ok"] for r in rows),
+              "genero_distinto": sum(bool(r["analyzed"] and r["suggested"] and not r["genre_ok"]) for r in rows),
               "fuera_de_vdj": sum(r["in_vdj"] is False for r in rows),
               "fuera_de_rb": sum(r["in_rb"] is False for r in rows),
               "sin_exportar": sum(not r["in_vdj"] and not r["in_rb"] and not r["in_rb_xml"] for r in rows),
@@ -186,20 +195,23 @@ def process(R: pipeline.Run, paths: list[str], steps: list[str], target: str | N
     analyzer = None
     cache = {os.path.normcase(k): v for k, v in _cache().items()}
     try:
-        need_analysis = "analisis" in steps or "cues" in steps or "genero" in steps
+        from djhub.core import componentes
+        sin_analisis = not componentes.instalado("analisis")    # solo se lee lo ya analizado
+        need_analysis = ("analisis" in steps or "cues" in steps or "genero" in steps) and not sin_analisis
         futures = {}
         if need_analysis:
             from djhub.analyzer.track import Analyzer
             analyzer = Analyzer(log=om.say)
             for p in files:
                 v = cache.get(os.path.normcase(str(p)))
-                if (("analisis" in steps and (not v or not v.get("bpm") or "genero" not in v))
+                if (("analisis" in steps and (not v or not v.get("bpm") or "genero" not in v
+                                              or G.tempo_pendiente(v, _top_folder(p), om.C["genre"])))
                         or ("cues" in steps and not (v or {}).get("cues") and not (v or {}).get("cues_auto"))
                         or (not v and "genero" in steps)):
                     futures[str(p)] = analyzer.submit(p)
                     R.set(str(p), step="En cola para analizar")
         key_futs, kpool = {}, None
-        if "analisis" in steps:                  # la key va con BPM y energía
+        if "analisis" in steps and not sin_analisis:      # la key va con BPM y energía
             from concurrent.futures import ProcessPoolExecutor
             from djhub.analyzer.track import _key_only
             kpool = ProcessPoolExecutor(max_workers=max(1, min(6, (os.cpu_count() or 2) - 2)))
@@ -215,8 +227,10 @@ def process(R: pipeline.Run, paths: list[str], steps: list[str], target: str | N
             try:
                 if key in futures:
                     R.set(key, step="Analizando (BPM, energía, key" + (" y hot cues)" if "cues" in steps else ")"))
-                    v = analyzer.finish(p, futures[key].result())
                     old = cache.get(os.path.normcase(key)) or {}
+                    v = analyzer.finish(p, futures[key].result(), _top_folder(p))
+                    from djhub.analyzer.library import carry_over
+                    carry_over(old, v)               # lo editado a mano, la carpeta elegida y las etiquetas sobreviven
                     if "cues" not in steps:          # no tocar los cues (los que había se conservan)
                         v = {**v, "cues": old.get("cues") or [], "cues_auto": v.get("cues") or []}
                     analyzer.store(p, v)
@@ -266,7 +280,7 @@ def process(R: pipeline.Run, paths: list[str], steps: list[str], target: str | N
                         om.moved_cache(p, p)
                     R.set(key, artist=a, title=t, file=p.name)
                 if "genero" in steps and v and v.get("genero"):
-                    cur = p.parent.name
+                    cur = _top_folder(p)
                     # misma sugerencia que ve el usuario en la tabla (respeta carpeta_ok y movidas a mano)
                     folder = _suggest_folder(p, v, cur)
                     if not folder:
@@ -436,6 +450,8 @@ def edit(path: str, ch: dict) -> dict:
         c[str(dest)] = v
     acache.update(fn)
     if dest != p:
+        from djhub.core import listas
+        listas.renombrar({str(p): str(dest)})        # las listas siguen a la canción
         pipeline.compartir_al_mover([(p, dest)])     # Sharing: de carpeta no subida a subida -> a la cola
     return {"ok": True, "path": str(dest)}
 
@@ -630,6 +646,8 @@ def delete(paths: list[str]) -> dict:
                 kept[to_trash[os.path.normcase(k)]] = c.pop(k, None)      # el análisis se guarda aparte: "Deshacer" lo devuelve
         acache.update(fn)
         _trash_cache_save(kept)
+        from djhub.core import listas
+        listas.renombrar({o: t for o, t in moved.items()})
         try:
             om.collection_index()
         except Exception:
@@ -666,7 +684,7 @@ def undo(moved: dict) -> dict:
     from djhub.analyzer import cache as acache
     root = om.C["root"].resolve()
     srcs = [root] + ([om.C["trash"].resolve()] if om.C.get("trash") else [])     # la papelera puede estar fuera de la biblioteca
-    back, skipped = {}, []
+    back, skipped, vuelta = {}, [], {}
     for orig, cur in (moved or {}).items():
         o, c = Path(orig), Path(cur)
         try:
@@ -685,6 +703,7 @@ def undo(moved: dict) -> dict:
                 o.parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(str(c), str(o))
                 back[os.path.normcase(str(c))] = str(o)
+                vuelta[str(c)] = str(o)
             except OSError as e:
                 skipped.append(f"{o.name}: {e}")
     if back:
@@ -705,6 +724,8 @@ def undo(moved: dict) -> dict:
                     _fresh(v, dest)
                     cc[dest] = v
         acache.update(fn)
+        from djhub.core import listas
+        listas.renombrar(vuelta)
         if any(nk in saved for nk in back):
             for nk in back:
                 if nk in saved:
@@ -721,7 +742,7 @@ def undo(moved: dict) -> dict:
 def dismiss(paths: list[str]) -> int:
     """Descarta la recomendación de carpeta: la carpeta actual de cada canción queda como correcta."""
     from djhub.analyzer import cache as acache
-    want = {os.path.normcase(p): Path(p).parent.name for p in paths}
+    want = {os.path.normcase(p): _top_folder(Path(p)) for p in paths}
 
     def fn(c):
         n = 0

@@ -18,6 +18,7 @@ import sys
 TORCH_CUDA = ["cu130", "cu128", "cu126"]
 MIN_RAM_GB_GENRE = 6        # con menos RAM el modelo de género se desactiva
 MIN_RAM_GB_GPU = 4
+TRANSFORMERS = "transformers>=4.41,<5"
 
 
 def _run(cmd, timeout=15):
@@ -110,6 +111,8 @@ def plan(hw: dict | None = None) -> dict:
     elif genre:
         pip.append(["install", "torch", "--index-url", "https://download.pytorch.org/whl/cpu"])
         notes.append("Sin GPU compatible: el género corre en CPU (más lento, ~2-4 s por canción).")
+    if genre:
+        pip.append(["install", TRANSFORMERS])
     if hw["ram_gb"] and hw["ram_gb"] < MIN_RAM_GB_GPU:
         procs = 1
     else:
@@ -117,11 +120,26 @@ def plan(hw: dict | None = None) -> dict:
     return {"backend": backend, "genre": genre, "processes": procs, "pip": pip, "notes": notes}
 
 
-def install(p: dict):
-    py = [sys.executable, "-m", "pip"]
+def install(p: dict, log=None, prefijo=None, extra=None):
+    """Instala lo del plan. `log(linea)`: recibe la salida línea a línea (sin él, va a la consola).
+    `prefijo`: comando del instalador (por defecto `python -m pip`; con uv, `[uv, "pip"]`) y `extra` sus
+    argumentos tras `install` (con uv, `["--python", sys.executable]`)."""
+    prefijo = prefijo or [sys.executable, "-m", "pip"]
     for args in p["pip"]:
-        print(">", "pip", " ".join(args), flush=True)
-        subprocess.run(py + args)
+        cmd = prefijo + args[:1] + (extra or []) + args[1:]
+        if log is None:
+            print(">", "pip", " ".join(args), flush=True)
+            subprocess.run(cmd)
+            continue
+        log("> " + " ".join(args))
+        kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                encoding="utf-8", errors="replace", **kw)
+        for line in proc.stdout:
+            if line.strip():
+                log(line.rstrip())
+        if proc.wait() != 0:
+            raise RuntimeError(f"No se pudo instalar {args[1] if len(args) > 1 else 'el paquete'}")
 
 
 def main(argv=None):

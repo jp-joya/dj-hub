@@ -18,7 +18,9 @@ if ($Programa -eq "rekordbox") {
     $out = Join-Path $here "rekordbox-listo.xml"
     [IO.File]::WriteAllText($out, $text, $utf8)
     Fin ("Listo: $out`n`nEn rekordbox:`n 1. Preferencias > Avanzado > Base de datos > 'rekordbox xml': elige rekordbox-listo.xml`n" +
-         " 2. En la barra lateral abre 'rekordbox xml' > 'DJ hub'`n 3. Clic derecho en cada lista > Importar lista de reproducción`n" +
+         " 2. Preferencias > Vista > Diseño: marca 'rekordbox xml'`n 3. En la barra lateral abre 'rekordbox xml' > 'DJ hub'`n" +
+         " 4. Clic derecho en cada lista > Importar lista de reproducción`n" +
+         "Si las canciones ya estaban en tu colección, quítalas de ahí antes: si no, entran sin hot cues ni energía.`n" +
          "Se importan BPM, grid, hot cues con nombre (A-H), género y energía (en Comentarios y Agrupación).")
 }
 

@@ -18,6 +18,7 @@ if not exist .venv\Scripts\python.exe (
 set "VPY=.venv\Scripts\python.exe"
 %VPY% -m pip install --upgrade pip
 %VPY% -m pip install -r requirements.txt || (echo Fallo instalando dependencias & pause & exit /b 1)
+%VPY% -m pip install -r requirements-analisis.txt || (echo Fallo instalando el analisis & pause & exit /b 1)
 where yt-dlp >nul 2>nul || (echo Instalando yt-dlp & winget install -e --id yt-dlp.yt-dlp)
 where ffmpeg >nul 2>nul || (echo Instalando ffmpeg & winget install -e --id Gyan.FFmpeg)
 echo.

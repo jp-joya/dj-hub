@@ -1,12 +1,17 @@
 ﻿# DJ hub: instalador para Windows 10/11 (no pide permisos de administrador).
-# Descarga e instala todo lo necesario en una sola carpeta: Python, librerías, yt-dlp, ffmpeg
-# y el modelo de género según tu tarjeta de video. Crea accesos directos en Inicio y en el escritorio.
+# Descarga e instala todo lo necesario en una sola carpeta. Siempre (base): Python, librerías base, yt-dlp,
+# ffmpeg, WebView2 y accesos directos. Opcionales, según -Componentes:
+#   analisis   analizar canciones nuevas (librosa y soundfile, requirements-analisis.txt; ~290 MB)
+#   genero     detectar género: el modelo según tu tarjeta de video (hardware --install; ~1 GB); implica analisis
+# Los pasos de los opcionales que no se piden se omiten (se pueden instalar después desde la app).
 #
 #   instalar.ps1                      pregunta la carpeta y descarga la última versión de DJ hub
 #   instalar.ps1 -Fuente <zip|carpeta> instala desde un .zip (URL o archivo) o una carpeta
 #   instalar.ps1 -SoloEntorno         el código ya está en -Destino: solo prepara Python y herramientas
 #   instalar.ps1 -SoloAccesos         solo crea los accesos directos
-param([string]$Destino = "", [string]$Fuente = "", [switch]$SoloEntorno, [switch]$SoloAccesos, [switch]$SinAccesos, [switch]$SinPausa)
+#   instalar.ps1 -Componentes analisis,genero   lista de opcionales separada por comas ("" = solo la base).
+#                                     Sin el parámetro se instala todo (uso manual por consola).
+param([string]$Destino = "", [string]$Fuente = "", [string]$Componentes = "", [switch]$SoloEntorno, [switch]$SoloAccesos, [switch]$SinAccesos, [switch]$SinPausa)
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -19,6 +24,12 @@ $UV_URL = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc
 $FFMPEG_URLS = @("https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip",
                  "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip")
 $PY_VERSION = "3.12"
+# componentes opcionales: sin -Componentes = todo
+$lista = @()
+if ($PSBoundParameters.ContainsKey("Componentes")) { $lista = @($Componentes -split '[,;\s]+' | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() }) }
+$todo = -not $PSBoundParameters.ContainsKey("Componentes")
+$conGenero = $todo -or ($lista -contains "genero")
+$conAnalisis = $conGenero -or ($lista -contains "analisis")
 
 function Paso($n, $t) { Write-Host ""; Write-Host "[$n/6] $t" -ForegroundColor Green }
 function Fin($msg, $code = 0) {
@@ -115,7 +126,7 @@ try {
         else {
             Add-Type -AssemblyName System.Windows.Forms
             $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-            $dlg.Description = "¿Dónde instalo DJ hub? Se crea una carpeta «DJ hub» adentro (ocupa 2–5 GB con los modelos)."
+            $dlg.Description = "¿Dónde instalo DJ hub? Se crea una carpeta «DJ hub» adentro (ocupa unos 700 MB; hasta 2–5 GB con los modelos)."
             $dlg.SelectedPath = Join-Path $env:LOCALAPPDATA "Programs"
             if ($dlg.ShowDialog() -ne "OK") { Fin "Instalación cancelada." 1 }
             $Destino = Join-Path $dlg.SelectedPath "DJ hub"
@@ -133,6 +144,7 @@ try {
     Write-Host ("TEMP con espacios: " + ($env:TEMP -match ' ') + " | con caracteres no ASCII: " + (TieneRaros $env:TEMP))
     if ($SoloAccesos) { Accesos $Destino; Fin "Listo." }
     Write-Host "DJ hub se instala en: $Destino" -ForegroundColor Cyan
+    Write-Host ("Componentes: base" + $(if ($conAnalisis) { ", analisis" }) + $(if ($conGenero) { ", genero" }))
     $tmp = Join-Path $env:TEMP ("djhub-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 
@@ -201,6 +213,14 @@ try {
         if (-not (Test-Path -LiteralPath $ruta)) { throw "Falta ${ruta}: el entorno de Python no quedó creado." }
     }
     Write-Host "    Entorno de Python OK."
+    if ($conAnalisis) {
+        $reqAn = Join-Path $Destino "requirements-analisis.txt"
+        if (-not (Test-Path -LiteralPath $reqAn)) { throw "Falta requirements-analisis.txt en $Destino" }
+        Write-Host "    Librerías para analizar canciones…"
+        $rc = Nativo $uv @("pip", "install", "--python", $venvPy, "-r", $reqAn)
+        if ($rc) { throw "Falló la instalación de las librerías de análisis (uv pip, código $rc)" }
+    }
+    else { Write-Host "    Análisis de canciones: no se instala (puedes añadirlo después desde DJ hub)." }
 
     # WebView2: el motor de la ventana de DJ hub. Windows 11 y casi todos los Windows 10 ya lo traen; si falta se instala el oficial (sin pasos para el usuario)
     $wv2 = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
@@ -238,11 +258,15 @@ try {
     }
 
     # ---------------------------------------------------------------- 5. modelos según el hardware
-    Paso 5 "Modelos según tu PC (CPU, RAM y tarjeta de video)"
-    $env:PYTHONUTF8 = "1"
-    Push-Location $Destino
-    $rc = Nativo $venvPy @("-m", "djhub", "hardware", "--install")
-    Pop-Location
+    if ($conGenero) { Paso 5 "Modelos según tu PC (CPU, RAM y tarjeta de video)" }
+    else { Paso 5 "Modelos (omitido: puedes añadirlos después desde DJ hub)" }
+    $rc = 0
+    if ($conGenero) {
+        $env:PYTHONUTF8 = "1"
+        Push-Location $Destino
+        $rc = Nativo $venvPy @("-m", "djhub", "hardware", "--install")
+        Pop-Location
+    }
     if ($rc) { Write-Host "    No pude instalar el modelo de género: DJ hub funciona igual y puedes reintentar desde setup.bat." -ForegroundColor Yellow }
 
     # ---------------------------------------------------------------- 6. accesos directos

@@ -8,7 +8,7 @@ Cómo sacar una versión nueva de DJ hub: desde cambiar el número hasta que les
 |---|---|---|
 | Versión | `djhub/__init__.py` (`__version__`) | Es la única fuente de la versión. De ahí la leen el instalador, el lanzador y la autoactualización. |
 | Lanzador | `instalador/launcher/DJhub.cs` → `DJhub.exe` | Abre `.venv\Scripts\pythonw.exe -m djhub --app`, sin consola. |
-| Instalador | `instalador/DJhub.iss` → `instalador/Output/DJhub-Setup.exe` | Copia el programa, crea los accesos directos y ejecuta `instalador/instalar.ps1`, que descarga Python, librerías, ffmpeg y el modelo, y comprueba WebView2 (el motor de la ventana): si falta, instala el oficial en silencio. |
+| Instalador | `instalador/DJhub.iss` → `instalador/Output/DJhub-Setup.exe` | Copia el programa, crea los accesos directos y ejecuta `instalador/instalar.ps1`, que descarga Python, librerías base, yt-dlp y ffmpeg, y comprueba WebView2 (el motor de la ventana): si falta, instala el oficial en silencio. El análisis y el modelo de género son opcionales (ver «Componentes del instalador»). |
 | Compilación | `crear-instalador.bat` | Compila el lanzador con `csc.exe` y el instalador con Inno Setup 6. |
 | Publicación | Releases de GitHub (`jp-joya/dj-hub`) | El asset se tiene que llamar **exactamente** `DJhub-Setup.exe`. |
 | Autoactualización | `djhub/core/app_update.py` | Al abrir la app y cada 12 h consulta `releases/latest`. Si hay una versión mayor, descarga `DJhub-Setup.exe` y lo ejecuta en silencio cuando el usuario elige *Instalar y reiniciar*. |
@@ -54,6 +54,30 @@ gh auth login
 
 Inicia sesión con la cuenta dueña del repo. `csc.exe` ya viene con Windows (.NET Framework 4). El `.venv` del proyecto se crea con `setup.bat`.
 
+## Google Drive: el proyecto de Google Cloud (una sola vez)
+
+*Sharing* con Google Drive necesita un cliente OAuth propio de DJ hub. Lo crea quien publica la app; las personas que la usan solo inician sesión con Google. Sin `client_id`, la opción Drive aparece deshabilitada («Google Drive no está disponible en esta versión»).
+
+1. Entra a <https://console.cloud.google.com> con la cuenta que será dueña del proyecto y crea uno nuevo (por ejemplo «DJ hub»).
+2. **APIs y servicios → Biblioteca:** busca «Google Drive API» y pulsa **Habilitar**.
+3. **Pantalla de consentimiento de OAuth** (en el menú nuevo: *Google Auth Platform*): tipo de usuario **Externo**, nombre de la app «DJ hub», y un correo de asistencia y de contacto.
+4. **Acceso a los datos / Alcances:** agrega `https://www.googleapis.com/auth/drive`. Es un alcance restringido: sin verificación de Google la app sirve hasta 100 usuarios y muestra «Google no ha verificado esta app» (se acepta una vez). Para 1 a 3 amigos alcanza; no se pide verificación.
+5. **Público (*Audience*):** hay dos modos.
+   - **En producción, sin verificar (recomendado):** pulsa **Publicar app**. Entra cualquier cuenta de Google y el inicio de sesión no vence a los 7 días.
+   - **En prueba (respaldo):** solo entran las cuentas que agregues como *usuarios de prueba* (una por una, en esta misma pantalla; no hay API) y el inicio de sesión vence cada 7 días. DJ hub lo maneja con «Volver a iniciar sesión».
+6. **Credenciales → Crear credenciales → ID de cliente de OAuth**, tipo **Aplicación de escritorio**. Copia el **ID de cliente** y el **secreto**. No hay que registrar ninguna URI de redireccionamiento: DJ hub usa `http://127.0.0.1:<puerto libre>`, que ese tipo de cliente permite.
+7. Pégalos en `config/config.json` (local, fuera de git):
+
+   ```json
+   "sharing": { "drive": { "client_id": "….apps.googleusercontent.com", "client_secret": "…" } }
+   ```
+
+**Para que las demás personas lo tengan** hay que llevarlos también a `config/config.example.json`, que sí se publica con el instalador. Google dice que el secreto de una app de escritorio no es confidencial y es normal publicarlo, pero es una decisión de quien publica: confírmala antes de hacerlo. Mientras estén vacíos en el ejemplo, solo funciona Drive en la máquina donde los pegaste.
+
+Después de crearlos, prueba con Google real siguiendo la entrada «Sharing con Drive: probar con Google real» de [MEJORAS.md](MEJORAS.md).
+
+---
+
 ## Publicar una versión, paso a paso
 
 ### 1. Revisar que todo esté commiteado
@@ -95,6 +119,28 @@ Revisa que el número sea el nuevo:
 ```
 
 Si puedes, instálalo en una carpeta de prueba y ábrelo una vez.
+
+#### Componentes del instalador
+
+La base siempre se instala: app, Python, `requirements.txt`, yt-dlp, ffmpeg, WebView2 y accesos. Lo pesado es opcional:
+
+| Id | Casilla | Tamaño | Qué instala |
+|---|---|---|---|
+| `analisis` | Analizar canciones nuevas | ~290 MB | `requirements-analisis.txt` (librosa, soundfile) |
+| `genero` | Detectar género | ~1 GB | `python -m djhub hardware --install` (torch u ONNX y el modelo, según el hardware). Exige `analisis`: el asistente marca uno al marcar el otro y desmarca `genero` si quitas `analisis`. |
+
+Los tamaños son aproximados y están en las etiquetas de `[Components]` de `DJhub.iss` (más `ExtraDiskSpaceRequired`): si cambian las dependencias, actualízalos ahí. Tipos: «Solo Sharing y biblioteca (rápido)» (solo base), «Completa» (todo, por defecto) y «Personalizada».
+
+- La página de componentes sale solo en una instalación nueva. Si en la carpeta ya existe `.venv\Scripts\python.exe` (actualización o reinstalación) se salta y el asistente pasa a `instalar.ps1` lo que ya hay instalado (detecta `librosa`, `torch`/`onnxruntime` y `data\maest.onnx`), así que no baja lo que no estaba y conserva lo que la app instaló después.
+- El asistente llama a `instalar.ps1 -SoloEntorno … -Componentes analisis,genero`. Lista separada por comas; vacía (`-Componentes ""`) = solo base; `genero` implica `analisis`. Sin el parámetro (uso manual) se instala todo. Los pasos omitidos siguen contando en `[n/6]`.
+- `requirements.txt` debe quedar sin `librosa`/`soundfile`: si no, la base los trae y la casilla no sirve.
+
+Prueba cada variante en una carpeta nueva y anota cuánto tarda (los tiempos dependen de la conexión; el asistente muestra 1–3 min para solo base, 3–6 con análisis y 5–15 completa, valores estimados sin medir):
+
+1. **Solo base:** `<carpeta>\.venv\Lib\site-packages` no tiene `librosa` ni `torch`; la app abre y Sharing y la biblioteca funcionan.
+2. **Base + análisis:** hay `librosa`, no hay `torch`/`onnxruntime` ni `data\maest.onnx`.
+3. **Completa:** además se ejecuta `hardware --install` (paso 5 del log, `instalador\instalar.log`).
+4. **Actualización:** vuelve a ejecutar el instalador sobre cada una: no debe mostrar la página de componentes ni instalar lo que faltaba.
 
 ### 5. Crear el commit público y el tag
 

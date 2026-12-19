@@ -30,12 +30,14 @@ import threading
 import time
 import unicodedata
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from pathlib import Path
 
 from djhub import config as hubcfg
 from djhub.sharing import cloudflare as cf_mod
+from djhub.sharing import drive as drive_mod
 from djhub.sharing import secrets as sec
+from djhub.sharing import vdj_config
 from djhub.sharing.index import Index, sha256_file
 from djhub.sharing.storage import AccesoDenegado, LocalStorage, R2Storage, Storage
 
@@ -54,7 +56,7 @@ CAMPOS = ("duracion", "bpm", "grid", "aviso", "compases", "secciones", "cues", "
           "version")
 AUDIO_EXT = {".mp3", ".m4a", ".aac", ".opus", ".ogg", ".flac", ".wav", ".aiff", ".aif"}
 AJUSTES = {
-    "backend": "r2",              # "local" (carpeta, solo desarrollo) o "r2"
+    "backend": "r2",              # "local" (carpeta, solo desarrollo), "r2" o "drive"
     "excluir": ["Propias"],       # carpetas que no se suben
     "privadas": ["Propias"],      # carpetas que tampoco aparecen en tu organización publicada
     "auto_compartir": True,       # lo que termina de procesarse se sube solo
@@ -63,9 +65,18 @@ AJUSTES = {
     "ver_sugerencias": False,     # ver ediciones de otros como sugerencia
     "gracia_rol_dias": 7,         # días que sigue vivo el acceso viejo tras cambiar un rol
 }
+SESION_CADUCADA = "Tu sesión de Google caducó: vuelve a iniciar sesión"
 ROLES_QUE_SUBEN = ("producer", "manager")
 LIMITE_GRATIS = 10 * 10 ** 9
 USD_POR_100GB = 1.5
+SUBIDA_HILOS = 6                  # arranque para Drive (escala hasta 8 y frena hasta 2 ante 429)
+SUBIDA_HILOS_MIN = 2
+SUBIDA_HILOS_MAX = 8              # techo para Drive y concurrencia directa para R2/local
+BAJADA_HILOS = 10
+CATALOGO_HILOS = 12
+GUARDAR_CADA_N = 8
+GUARDAR_CADA_S = 2.0
+CACHE_LOTE = 24
 SIN_CARPETA = "Sin clasificar"
 
 
@@ -152,10 +163,63 @@ def credenciales(conn: dict) -> dict:
     return sec.unprotect_json(conn["credenciales"]) if conn.get("credenciales") else {}
 
 
-def storage_de(conn: dict) -> Storage:
+def codigo_error(texto: str | None) -> str | None:
+    """Código estable para el texto de `Sharing.error` (la interfaz no debe depender del texto)."""
+    if not texto:
+        return None
+    for prefijo, codigo in ((SESION_CADUCADA, "drive_sesion_caducada"), ("Tu acceso fue revocado", "acceso_revocado"),
+                            ("Falta configurar Google Drive", "drive_sin_configurar"),
+                            ("No pude leer las llaves", "llaves_ilegibles"), ("La subida se detuvo", "subida_detenida"),
+                            ("No pude revisar la nube", "revision_fallida")):
+        if texto.startswith(prefijo):
+            return codigo
+    return "error"
+
+
+class DriveNoConfigurado(RuntimeError):
+    """Falta `sharing.drive.client_id` en la config."""
+
+
+def drive_config(raw: dict | None = None) -> tuple[str, str]:
+    """(client_id, client_secret) de `sharing.drive` en la config (con respaldo en `config.example.json`
+    para instalaciones actualizadas que todavía no tenían esa clave)."""
+    raw = raw if raw is not None else (hubcfg.load_raw({}) or {})
+    d = (raw.get("sharing") or {}).get("drive") or {}
+    cid, secreto = str(d.get("client_id") or "").strip(), str(d.get("client_secret") or "").strip()
+    if not cid and not os.environ.get("DJHUB_DATA"):
+        ex = (hubcfg.example().get("sharing") or {}).get("drive") or {}
+        cid, secreto = str(ex.get("client_id") or "").strip(), str(ex.get("client_secret") or "").strip()
+    if not cid:
+        raise DriveNoConfigurado("Falta configurar Google Drive en DJ hub")
+    return cid, secreto
+
+
+def _guardar_refresh(root_id: str):
+    """`al_renovar` del cliente: si Google rota el refresh token, lo deja (cifrado) en la conexión guardada."""
+    def guardar(nuevo: str):
+        conn = cargar_conexion()
+        if not conn or conn.get("backend") != "drive" or conn.get("root_id") != root_id:
+            return
+        c = credenciales(conn)
+        c["refresh_token"] = nuevo
+        conn["credenciales"] = sec.protect_json(c)
+        guardar_conexion(conn)
+    return guardar
+
+
+def cliente_drive(refresh_token: str, raw: dict | None = None, root_id: str | None = None, transport=None):
+    cid, secreto = drive_config(raw)
+    return drive_mod.DriveClient(cid, secreto, refresh_token, transport=transport,
+                                 al_renovar=_guardar_refresh(root_id) if root_id else None)
+
+
+def storage_de(conn: dict, raw: dict | None = None, transport=None) -> Storage:
     if conn.get("backend") == "local":
         return LocalStorage(conn["local_dir"], credenciales(conn).get("key"))
     c = credenciales(conn)
+    if conn.get("backend") == "drive":
+        return drive_mod.DriveStorage(cliente_drive(c["refresh_token"], raw, conn["root_id"], transport),
+                                      conn["root_id"])
     return R2Storage(conn["endpoint"], c["key"], c["secret"], conn["bucket"])
 
 
@@ -169,12 +233,12 @@ def _conn_base(nombre_bib, mi_nombre, rol, **extra):
             "miembro_id": uuid.uuid4().hex[:12], **extra}
 
 
-def _crear_nube(storage: Storage, conn: dict, token_id=None):
+def _crear_nube(storage: Storage, conn: dict, token_id=None, **extra):
     storage.put_json("biblioteca.json", {"nombre": conn["nombre_biblioteca"], "creador": conn["mi_nombre"],
                                          "creada": ahora()})
     storage.put_json(f"miembros/{conn['miembro_id']}.json",
                      {"nombre": conn["mi_nombre"], "rol": conn["rol"], "token_id": token_id, "es_para_mi": False,
-                      "es_creador": True, "creado": ahora()})
+                      "es_creador": True, "creado": ahora(), **extra})
 
 
 def crear_biblioteca(token: str, nombre_bib: str, mi_nombre: str, *, cf=None, cuenta: str | None = None,
@@ -204,6 +268,37 @@ def crear_biblioteca(token: str, nombre_bib: str, mi_nombre: str, *, cf=None, cu
     return {k: v for k, v in conn.items() if k != "credenciales"}
 
 
+def crear_biblioteca_drive(nombre_bib: str, mi_nombre: str, refresh_token: str, correo: str = "", *,
+                           raw: dict | None = None, transport=None) -> dict:
+    """Con el login de Google ya hecho: crea la carpeta «DJ hub - <nombre>» en el Drive de quien crea, deja los
+    archivos base y guarda la conexión (el refresh token va cifrado). -> conexión sin credenciales."""
+    client = cliente_drive(refresh_token, raw, None, transport)
+    carpeta = client.crear_carpeta(f"DJ hub - {limpiar_nombre(nombre_bib, 'Biblioteca')}", "root")["id"]
+    storage = drive_mod.DriveStorage(client, carpeta)
+    conn = _conn_base(nombre_bib, mi_nombre, "manager", backend="drive", es_creador=True, root_id=carpeta)
+    _crear_nube(storage, conn, correo=correo)
+    # si Google rotó el refresh token durante estas llamadas, se guarda el vigente
+    conn["credenciales"] = drive_mod.credenciales_drive(client._refresh, correo=correo)
+    guardar_conexion(conn)
+    return {k: v for k, v in conn.items() if k != "credenciales"}
+
+
+def reconectar_drive(refresh_token: str, correo: str = "", *, raw: dict | None = None, transport=None) -> dict:
+    """Tras volver a iniciar sesión (el permiso de Google caducó): comprueba que la cuenta sigue viendo la carpeta
+    y reemplaza las credenciales guardadas. -> conexión sin credenciales."""
+    conn = cargar_conexion()
+    if not conn or conn.get("backend") != "drive":
+        raise RuntimeError("Esta biblioteca no está en Google Drive")
+    client = cliente_drive(refresh_token, raw, None, transport)
+    try:
+        drive_mod.DriveStorage(client, conn["root_id"]).verificar_raiz()
+    except AccesoDenegado as e:
+        raise AccesoDenegado("Esa cuenta de Google no tiene acceso a esta biblioteca") from e
+    conn["credenciales"] = drive_mod.credenciales_drive(client._refresh, correo=correo)
+    guardar_conexion(conn)
+    return {k: v for k, v in conn.items() if k != "credenciales"}
+
+
 def crear_biblioteca_local(carpeta, nombre_bib: str, mi_nombre: str) -> dict:
     """Modo de desarrollo (`sharing.backend: local`): la «nube» es una carpeta."""
     conn = _conn_base(nombre_bib, mi_nombre, "manager", backend="local", es_creador=True, local_dir=str(carpeta))
@@ -227,7 +322,7 @@ class Sharing:
         self.index = Index(d / "sharing_index.json")
         self.est = self._leer_estado()
         self._activa = False                       # hilo de subida en marcha
-        self._actual = None                        # {"nombre","bytes","tam"} de la canción que sube
+        self._en_curso: dict[str, dict] = {}       # ruta -> {"nombre","bytes","tam"} de las canciones subiendo ahora
         self._bajada = None
         self._sincronia = None                     # {"total","hechas","actual"} mientras mueve en «Sincronizar»
         self._nube: dict | None = None             # {"meta": {hash: meta}, "espacio": n}
@@ -240,7 +335,9 @@ class Sharing:
         self.ultimo: dict | None = None            # resumen de la última comparación
         if self.conn and self.storage is None:
             try:
-                self.storage = storage_de(self.conn)
+                self.storage = storage_de(self.conn, self.raw)
+            except DriveNoConfigurado as e:
+                self.error = str(e)
             except Exception as e:                 # noqa: BLE001 (llaves ilegibles: otra cuenta de Windows, etc.)
                 self.error = f"No pude leer las llaves de Sharing: {e}"
 
@@ -250,7 +347,8 @@ class Sharing:
         return self._raw if self._raw is not None else (hubcfg.load_raw({}) or {})
 
     def ajustes(self) -> dict:
-        return {**AJUSTES, **(self.raw.get("sharing") or {})}
+        propios = {k: v for k, v in (self.raw.get("sharing") or {}).items() if k != "drive"}   # `drive` lleva el client_secret
+        return {**AJUSTES, **propios}
 
     def set_ajuste(self, clave: str, valor):
         if clave not in AJUSTES:
@@ -278,8 +376,10 @@ class Sharing:
         return self.rol in ROLES_QUE_SUBEN
 
     # ------------------------------------------------- invitaciones y ediciones
-    def invitar(self, rol: str, es_para_mi: bool = False, nombre: str | None = None) -> str:
+    def invitar(self, rol: str, es_para_mi: bool = False, nombre: str | None = None, correo: str | None = None) -> str:
         from djhub.sharing import invites
+        if (self.conn or {}).get("backend") == "drive":
+            return invites.invitar_drive(self, rol, correo, es_para_mi, nombre)
         return invites.invitar(self, rol, es_para_mi, nombre)
 
     def miembros(self, refrescar: bool = True) -> list:
@@ -321,7 +421,7 @@ class Sharing:
     def recargar(self):
         """Vuelve a leer la conexión (después de crear la biblioteca o de unirse)."""
         self.conn = cargar_conexion()
-        self.storage = storage_de(self.conn) if self.conn else None
+        self.storage = storage_de(self.conn, self.raw) if self.conn else None
         self.error, self._nube = None, None
 
     def _exigir(self):
@@ -359,19 +459,30 @@ class Sharing:
             tmp.write_text(json.dumps(self.est, ensure_ascii=False), "utf-8")
             hubcfg.reemplazar(tmp, self._p_estado)
 
+    def _correo(self) -> str | None:
+        """Correo de la cuenta de Google conectada (solo Drive). Nunca devuelve el refresh token."""
+        if (self.conn or {}).get("backend") != "drive":
+            return None
+        try:
+            return credenciales(self.conn).get("correo") or None
+        except Exception:                                          # noqa: BLE001 (llaves ilegibles)
+            return None
+
     def estado(self) -> dict:
         """Para `get_state` del servidor: serializable y sin tocar la red."""
         with self.lock:
             e = self.est
+            en_curso = list(self._en_curso.values())
             sub = {"activa": self._activa, "pausado": e["pausado"], "total": e["total"], "hechos": e["hechos"],
                    "errores": len(e["errores"]), "restantes": len(e["pendientes"]), "bytes_total": e["bytes_total"],
-                   "bytes_hechos": e["bytes_hechos"] + (self._actual or {}).get("bytes", 0),
-                   "actual": dict(self._actual) if self._actual else None,
+                   "bytes_hechos": e["bytes_hechos"] + sum(x["bytes"] for x in en_curso),
+                   "actual": dict(en_curso[0]) if en_curso else None,
                    "procesadas": e["hechos"] + len(e["errores"])}
             return {"configurado": self.configurado, "biblioteca": (self.conn or {}).get("nombre_biblioteca"),
                     "mi_nombre": self.mi_nombre, "rol": self.rol if self.conn else None,
                     "backend": (self.conn or {}).get("backend"), "es_creador": bool((self.conn or {}).get("es_creador")),
-                    "error": self.error, "subida": sub, "bajada": dict(self._bajada) if self._bajada else None,
+                    "error": self.error, "error_codigo": codigo_error(self.error), "correo": self._correo(),
+                    "subida": sub, "bajada": dict(self._bajada) if self._bajada else None,
                     "sincronia": dict(self._sincronia) if self._sincronia else None,
                     "ajustes": self.ajustes(), "resumen": self.ultimo, "cifrado_real": sec.cifrado_real(),
                     "puede_invitar": self.rol == "manager" and self.configurado,
@@ -474,7 +585,7 @@ class Sharing:
         def traer(h):
             return h, self.storage.get_json(f"analisis/{h}.json")
         if faltan:
-            with ThreadPoolExecutor(8) as ex:
+            with ThreadPoolExecutor(CATALOGO_HILOS) as ex:
                 for h, m in ex.map(traer, faltan):
                     if m:
                         meta[h] = m
@@ -563,7 +674,7 @@ class Sharing:
                     g["nube"] += 1
         res = {"contadores": {"nube": len(nube), "en_ambos": len(en_ambos), "para_bajar": len(para_bajar),
                               "solo_local": len(solo_local), "descartadas": ocultas},
-               "espacio_bytes": self._leer_nube()["espacio"], "limite_bytes": LIMITE_GRATIS,
+               "espacio_bytes": self._leer_nube()["espacio"], "limite_bytes": None if (self.conn or {}).get("backend") == "drive" else LIMITE_GRATIS,
                "por_genero": generos, "actualizado": ahora(),
                "para_bajar": para_bajar, "solo_local": solo_local, "en_ambos": en_ambos}
         self.ultimo = {k: res[k] for k in ("contadores", "espacio_bytes", "limite_bytes", "por_genero", "actualizado")}
@@ -689,28 +800,43 @@ class Sharing:
                     ext=p.suffix.lower(), size=p.stat().st_size, subido_por=self.mi_nombre, subido=ahora())
         return meta
 
-    def _progreso_subida(self, n):
-        if self._actual:
-            self._actual["bytes"] += n
-
-    def _subir_una(self, ruta: str, cache_v: dict, pool: _Pool, hashes: set):
-        """-> 'subida' | 'ya_estaba' | 'descartada' (el archivo ya no se puede compartir)."""
+    def _subir_una(self, ruta: str, v: dict | None, pool: _Pool, hashes: set, en_vuelo_h: set,
+                   pool_lock: threading.Lock):
+        """-> ('subida' | 'ya_estaba' | 'descartada', tamano_bytes)."""
         p = Path(ruta)
-        v = cache_v.get(os.path.normcase(ruta))
         carpeta = self._carpeta_elegible(p, v) if v is not None and p.is_file() else None
         if carpeta is None:
-            return "descartada"
+            return "descartada", 0
         h = self.index.hash_of(p)
         a, t = _split_name(p)
-        if h in hashes or pool.buscar(_entrada(a, t, v.get("duracion") or 0)):
-            return "ya_estaba"
-        self._actual = {"nombre": p.stem, "bytes": 0, "tam": p.stat().st_size}
-        self.storage.put_file(f"canciones/{h}{p.suffix.lower()}", p, self._progreso_subida)
-        meta = self._meta_subida(p, v, h, carpeta)
-        self.storage.put_json(f"analisis/{h}.json", meta)         # el análisis va al final: marca la canción completa
-        hashes.add(h)
-        pool.add(_entrada(a, t, meta["duracion"]), meta)
-        return "subida"
+        dur = v.get("duracion") or 0
+        with pool_lock:
+            if h in hashes or h in en_vuelo_h or pool.buscar(_entrada(a, t, dur)):
+                return "ya_estaba", 0
+            en_vuelo_h.add(h)
+        tam = p.stat().st_size
+        with self.lock:
+            self._en_curso[ruta] = {"nombre": p.stem, "bytes": 0, "tam": tam}
+
+        def prog(n: int):
+            with self.lock:
+                act = self._en_curso.get(ruta)
+                if act is not None:
+                    act["bytes"] = min(tam, act["bytes"] + n)
+
+        try:
+            self.storage.put_file(f"canciones/{h}{p.suffix.lower()}", p, prog)
+            meta = self._meta_subida(p, v, h, carpeta)
+            self.storage.put_json(f"analisis/{h}.json", meta)         # el análisis va al final: marca la canción completa
+            with pool_lock:
+                hashes.add(h)
+                pool.add(_entrada(a, t, meta["duracion"]), meta)
+            return "subida", tam
+        finally:
+            with pool_lock:
+                en_vuelo_h.discard(h)
+            with self.lock:
+                self._en_curso.pop(ruta, None)
 
     def _subir_loop(self):
         terminada = False
@@ -718,24 +844,37 @@ class Sharing:
             from djhub.analyzer import cache
             nube = self.catalogo_nube()
             hashes = set(nube)
+            en_vuelo_h: set[str] = set()
             pool = _Pool(self._tol())
             for m in nube.values():
                 pool.add(_entrada(m.get("artista"), m.get("titulo"), m.get("duracion")), m)
             cache_v = {os.path.normcase(k): v for k, v in cache.load().items()}
+            pool_lock = threading.Lock()
             hechos_desde_guardar = 0
-            while True:
-                with self.lock:
-                    if self.est["pausado"] or not self.est["pendientes"]:
-                        terminada = not self.est["pendientes"]
-                        self._activa = False
-                        break
-                    ruta = self.est["pendientes"][0]
-                if os.path.normcase(ruta) not in cache_v:
-                    cache_v = {os.path.normcase(k): v for k, v in cache.load().items()}
-                resultado, fallo = None, None
+            cambios_sin_guardar = 0
+            ultimo_guardado = time.monotonic()
+
+            cliente_drive = self.storage.client if isinstance(self.storage, drive_mod.DriveStorage) else None
+            hilos_max = SUBIDA_HILOS_MAX
+            objetivo = SUBIDA_HILOS if cliente_drive is not None else SUBIDA_HILOS_MAX
+            limites_vistos = cliente_drive.limites if cliente_drive is not None else 0
+            racha_limpia = 0
+            ultimo_freno = 0.0
+
+            def trabajar(ruta: str):
+                nonlocal cache_v
+                clave = os.path.normcase(ruta)
+                with pool_lock:
+                    v = cache_v.get(clave)
+                if v is None:
+                    nuevo = {os.path.normcase(k): val for k, val in cache.load().items()}
+                    with pool_lock:
+                        cache_v = nuevo
+                        v = cache_v.get(clave)
+                resultado, tam, fallo = None, 0, None
                 for intento in range(3):
                     try:
-                        resultado = self._subir_una(ruta, cache_v, pool, hashes)
+                        resultado, tam = self._subir_una(ruta, v, pool, hashes, en_vuelo_h, pool_lock)
                         break
                     except AccesoDenegado as e:
                         self.error = "Tu acceso fue revocado"
@@ -744,25 +883,66 @@ class Sharing:
                     except Exception as e:                       # noqa: BLE001 (red, disco: se reintenta)
                         fallo = e
                         self.sleep(self.espera * (intento + 1))
-                with self.lock:
-                    if resultado == "pausa":
-                        self.est["pausado"] = True
-                    elif resultado is None:
-                        self.est["pendientes"].pop(0)
-                        self.est["errores"][ruta] = str(fallo)
-                    else:
-                        self.est["pendientes"].pop(0)
-                        if resultado == "descartada":
-                            self.est["total"] = max(0, self.est["total"] - 1)
+                return resultado, tam, fallo
+
+            activos: dict = {}
+            en_vuelo: set[str] = set()
+            with ThreadPoolExecutor(max_workers=hilos_max) as ex:
+                while True:
+                    with self.lock:
+                        while not self.est["pausado"] and len(activos) < objetivo:
+                            sig = next((r for r in self.est["pendientes"] if r not in en_vuelo), None)
+                            if sig is None:
+                                break
+                            en_vuelo.add(sig)
+                            activos[ex.submit(trabajar, sig)] = sig
+                        if not activos:
+                            terminada = not self.est["pendientes"]
+                            self._activa = False
+                            break
+                    hechas, _ = wait(activos, return_when=FIRST_COMPLETED)
+                    if cliente_drive is not None:
+                        lim_ahora = cliente_drive.limites
+                        if lim_ahora > limites_vistos:
+                            limites_vistos = lim_ahora
+                            objetivo = max(SUBIDA_HILOS_MIN, objetivo // 2)
+                            racha_limpia = 0
+                            ultimo_freno = time.monotonic()
                         else:
-                            self.est["hechos"] += 1
-                            self.est["bytes_hechos"] += (self._actual or {}).get("tam", 0) if resultado == "subida" else 0
-                    self._actual = None
-                    self._guardar()
-                hechos_desde_guardar += 1
-                if hechos_desde_guardar >= 20:
-                    self.index.save()
-                    hechos_desde_guardar = 0
+                            racha_limpia += len(hechas)
+                            if (objetivo < hilos_max and racha_limpia >= 12
+                                    and (time.monotonic() - ultimo_freno) >= 30.0):
+                                objetivo += 1
+                                racha_limpia = 0
+                    for fut in hechas:
+                        ruta = activos.pop(fut)
+                        en_vuelo.discard(ruta)
+                        resultado, tam, fallo = fut.result()
+                        with self.lock:
+                            if resultado == "pausa":
+                                self.est["pausado"] = True
+                            else:
+                                if ruta in self.est["pendientes"]:
+                                    self.est["pendientes"].remove(ruta)
+                                if resultado is None:
+                                    self.est["errores"][ruta] = str(fallo)
+                                elif resultado == "descartada":
+                                    self.est["total"] = max(0, self.est["total"] - 1)
+                                else:
+                                    self.est["hechos"] += 1
+                                    self.est["bytes_hechos"] += tam if resultado == "subida" else 0
+                            cambios_sin_guardar += 1
+                            ahora_m = time.monotonic()
+                            forzar = (resultado == "pausa" or resultado is None
+                                      or self.est["pausado"] or not self.est["pendientes"])
+                            if forzar or cambios_sin_guardar >= GUARDAR_CADA_N or (ahora_m - ultimo_guardado) >= GUARDAR_CADA_S:
+                                self._guardar()
+                                cambios_sin_guardar = 0
+                                ultimo_guardado = ahora_m
+                        hechos_desde_guardar += 1
+                        if hechos_desde_guardar >= 20:
+                            self.index.save()
+                            hechos_desde_guardar = 0
         except Exception as e:                                   # noqa: BLE001 (no se pudo ni listar la nube)
             self.error = f"La subida se detuvo: {e}"
             _dlog(f"sharing: subida falló {type(e).__name__}: {e!r} causa={e.__cause__!r}")
@@ -771,7 +951,10 @@ class Sharing:
             return
         finally:
             with self.lock:
+                self._en_curso.clear()
                 self._activa = False
+                if locals().get("cambios_sin_guardar"):
+                    self._guardar()
             self.index.save()
         if terminada:
             self._cerrar_tanda()
@@ -828,54 +1011,141 @@ class Sharing:
             pool.add(_entrada(i["artista"], i["titulo"], i["duracion"]), i)
         res = {"bajadas": 0, "saltadas": 0, "errores": [], "rutas": []}
         ocupados: set = set()
-        self._bajada = {"total": len(hashes), "hechas": 0, "actual": None}
+        self._bajada = {"total": len(hashes), "hechas": 0, "actual": None, "bytes_total": 0, "bytes_hechos": 0}
+        lote_cache: list[tuple[str, Path, dict]] = []
         try:
+            ya_locales: list[tuple[str, dict, Path]] = []
+            por_red: list[tuple[str, dict, Path]] = []
             for h in hashes:
                 meta = nube.get(h)
                 if meta is None:
                     res["errores"].append({"hash": h, "error": "Ya no está en la nube"})
                     continue
-                if h in tengo or pool.buscar(_entrada(meta.get("artista"), meta.get("titulo"), meta.get("duracion"))):
+                ent = _entrada(meta.get("artista"), meta.get("titulo"), meta.get("duracion"))
+                if h in tengo or pool.buscar(ent):
                     res["saltadas"] += 1
-                    self._bajada["hechas"] += 1
+                    with self.lock:
+                        self._bajada["hechas"] += 1
                     continue
                 c = carpeta_de(meta)
                 previa = self._root() / _carpeta_segura(meta.get("carpeta") if c is None else c) / self._nombre_bajada(meta)
                 if previa.is_file() and sha256_file(previa) == h:  # ya se bajó antes y no alcanzó a registrarse
                     dest = previa
+                    ya_locales.append((h, meta, dest))
                 else:
-                    dest = self._destino(meta, ocupados, carpeta_de(meta))
-                    tmp = dest.with_name(dest.name + ".djhub-part")
-                    self._bajada["actual"] = dest.stem
-                    try:
-                        self.storage.get_file(f"canciones/{h}{meta.get('ext', '')}", tmp)
-                        if sha256_file(tmp) != h:
-                            raise ValueError("La descarga llegó dañada (no coincide el hash)")
-                        hubcfg.reemplazar(tmp, dest)
-                    except Exception as e:                             # noqa: BLE001
-                        tmp.unlink(missing_ok=True)
-                        res["errores"].append({"hash": h, "error": str(e)})
-                        log(f"  no pude bajar {dest.name}: {e}")
-                        continue
+                    dest = self._destino(meta, ocupados, c)
+                    por_red.append((h, meta, dest))
                 ocupados.add(os.path.normcase(str(dest)))
+                tengo.add(h)
+                pool.add(ent, {"ruta": str(dest)})
+
+            with self.lock:
+                self._bajada["bytes_total"] = sum(int(m.get("size") or 0) for _, m, _ in por_red)
+
+            def volcar_cache():
+                if not lote_cache:
+                    return
+                bloque = list(lote_cache)
+                lote_cache.clear()
+                try:
+                    cache.merge({str(d): ent for _, d, ent in bloque})
+                except Exception as e:                                 # noqa: BLE001 (el archivo queda; la próxima vez se registra)
+                    for hh, dd, _ent in bloque:
+                        res["errores"].append({"hash": hh, "error": str(e)})
+                        log(f"  no pude guardar el análisis de {dd.name}: {e}")
+                    return
+                for hh, dd, _ent in bloque:
+                    self.index.set(dd, hh)
+                    res["bajadas"] += 1
+                    res["rutas"].append(str(dd))
+
+            def registrar(h: str, meta: dict, dest: Path):
                 st = dest.stat()
                 entrada = {k: meta[k] for k in CAMPOS if k in meta}
                 entrada.update(version=ANALYSIS_VERSION, size=st.st_size, mtime=st.st_mtime, compartida=True)
-                try:
-                    cache.merge({str(dest): entrada})
-                except Exception as e:                                 # noqa: BLE001 (el archivo queda; la próxima vez se registra)
-                    res["errores"].append({"hash": h, "error": str(e)})
-                    log(f"  no pude guardar el análisis de {dest.name}: {e}")
-                    continue
-                self.index.set(dest, h)
-                tengo.add(h)
-                pool.add(_entrada(meta.get("artista"), meta.get("titulo"), meta.get("duracion")),
-                         {"ruta": str(dest)})
-                res["bajadas"] += 1
-                res["rutas"].append(str(dest))
-                self._bajada["hechas"] += 1
+                lote_cache.append((h, dest, entrada))
+                with self.lock:
+                    self._bajada["hechas"] += 1
+                if len(lote_cache) >= CACHE_LOTE:
+                    volcar_cache()
+
+            for h, meta, dest in ya_locales:
+                registrar(h, meta, dest)
+
+            if por_red:
+                # en Drive, listar `canciones/` una sola vez precarga todos los IDs y evita una búsqueda por canción
+                if len(por_red) > 1 and isinstance(self.storage, drive_mod.DriveStorage):
+                    with self.storage._lock:
+                        listada = ("canciones",) in self.storage._listadas
+                    if not listada:
+                        try:
+                            self.storage.list("canciones/")
+                        except Exception:                                  # noqa: BLE001 (si falla, cada get_file busca)
+                            pass
+
+                def bajar_una(h: str, meta: dict, dest: Path):
+                    tmp = dest.with_name(dest.name + ".djhub-part")
+                    tam = int(meta.get("size") or 0)
+                    recibidos = [0]
+
+                    def prog(n: int):
+                        if n <= 0:
+                            return
+                        delta = min(n, tam - recibidos[0]) if tam > 0 else n
+                        if delta > 0:
+                            recibidos[0] += delta
+                            with self.lock:
+                                if self._bajada is not None:
+                                    self._bajada["bytes_hechos"] += delta
+
+                    with self.lock:
+                        if self._bajada is not None:
+                            self._bajada["actual"] = dest.stem
+                    try:
+                        clave = f"canciones/{h}{meta.get('ext', '')}"
+                        if hasattr(self.storage, "get_file_sha256"):
+                            digest = self.storage.get_file_sha256(clave, tmp, prog)
+                        else:
+                            self.storage.get_file(clave, tmp, prog)
+                            digest = sha256_file(tmp)
+                        if digest != h:
+                            raise ValueError("La descarga llegó dañada (no coincide el hash)")
+                        hubcfg.reemplazar(tmp, dest)
+                        if tam > recibidos[0]:
+                            with self.lock:
+                                if self._bajada is not None:
+                                    self._bajada["bytes_hechos"] += tam - recibidos[0]
+                        return h, meta, dest, None
+                    except Exception as e:                             # noqa: BLE001
+                        tmp.unlink(missing_ok=True)
+                        if recibidos[0] > 0:
+                            with self.lock:
+                                if self._bajada is not None:
+                                    self._bajada["bytes_hechos"] = max(0, self._bajada["bytes_hechos"] - recibidos[0])
+                        return h, meta, dest, e
+
+                workers = min(BAJADA_HILOS, len(por_red))
+                if workers == 1:
+                    h, meta, dest, err = bajar_una(*por_red[0])
+                    if err:
+                        res["errores"].append({"hash": h, "error": str(err)})
+                        log(f"  no pude bajar {dest.name}: {err}")
+                    else:
+                        registrar(h, meta, dest)
+                else:
+                    with ThreadPoolExecutor(max_workers=workers) as ex:
+                        futs = [ex.submit(bajar_una, h, meta, dest) for h, meta, dest in por_red]
+                        for fut in as_completed(futs):
+                            h, meta, dest, err = fut.result()
+                            if err:
+                                res["errores"].append({"hash": h, "error": str(err)})
+                                log(f"  no pude bajar {dest.name}: {err}")
+                            else:
+                                registrar(h, meta, dest)
+            volcar_cache()
         finally:
-            self._bajada = None
+            with self.lock:
+                self._bajada = None
             self.index.save()
         if res["bajadas"] and exportar:
             try:
@@ -1118,6 +1388,11 @@ class Sharing:
             self.error = None
             self._sincronizar_ediciones()
             self._publicar_org_seguro()
+        except drive_mod.SesionCaducada:
+            if self.error != SESION_CADUCADA:
+                self.error = SESION_CADUCADA
+                self.aviso("Sharing", SESION_CADUCADA)
+            return None
         except AccesoDenegado:
             if self.error != "Tu acceso fue revocado":
                 self.error = "Tu acceso fue revocado"
@@ -1170,6 +1445,77 @@ class Sharing:
                                                name="djhub-sharing-vigilante")
             self._vigilante.start()
             return self._vigilante
+
+    # ---------------------------------------------- configuración de VirtualDJ
+    def _vdj_home(self) -> Path | None:
+        from djhub.analyzer import vdj
+        return vdj.vdj_home((self.raw.get("analyzer") or {}).get("virtualdj_home", ""))
+
+    @staticmethod
+    def _ruta_vdj_cfg(nombre: str) -> str:
+        return f"usuarios/{limpiar_nombre(nombre)}/configuracion/virtualdj/paquete.json"
+
+    def vdj_local(self) -> dict:
+        """Resumen de mappers, pads y ajustes encontrados en la carpeta de VirtualDJ de este PC."""
+        return vdj_config.inspeccionar_carpeta(self._vdj_home())
+
+    def publicar_vdj(self, items=None, zip_path: str | Path | None = None) -> dict:
+        """Exporta (desde VirtualDJ local o desde un zip de respaldo), filtra datos personales y sube a la nube."""
+        self._exigir()
+        if not self.puede_subir():
+            raise AccesoDenegado("Tu rol solo permite escuchar: no puedes compartir configuración")
+        if zip_path:
+            paquete = vdj_config.exportar_zip(Path(zip_path), items=items, autor=self.mi_nombre)
+        else:
+            home = self._vdj_home()
+            if home is None:
+                raise ValueError("No encontré la carpeta de VirtualDJ en este PC")
+            paquete = vdj_config.exportar_carpeta(home, items=items, autor=self.mi_nombre)
+        self.storage.put_json(self._ruta_vdj_cfg(self.mi_nombre), paquete)
+        return {
+            "autor": self.mi_nombre,
+            "actualizado": paquete["actualizado"],
+            "version_vdj": paquete["version_vdj"],
+            "items": paquete["items"],
+            "omitidos": paquete["omitidos"],
+            "resumen": paquete["resumen"],
+        }
+
+    def vdj_disponibles(self) -> list[dict]:
+        """Configuraciones de VirtualDJ compartidas en la nube: [{nombre, es_mio, actualizado, version_vdj, items, resumen}]."""
+        self._exigir()
+        yo = limpiar_nombre(self.mi_nombre).casefold()
+        out = []
+        for o in self.storage.list("usuarios/"):
+            partes = o["key"].split("/")
+            if len(partes) != 5 or partes[2] != "configuracion" or partes[3] != "virtualdj" or partes[4] != "paquete.json":
+                continue
+            raw = self.storage.get_json(o["key"])
+            try:
+                p = vdj_config.validar_paquete(raw)
+            except (ValueError, TypeError):
+                continue
+            out.append({
+                "nombre": p["autor"] or partes[1],
+                "clave_usuario": partes[1],
+                "es_mio": partes[1].casefold() == yo,
+                "actualizado": p["actualizado"],
+                "version_vdj": p["version_vdj"],
+                "items": p["items"],
+                "resumen": p["resumen"],
+            })
+        return sorted(out, key=lambda x: (x["es_mio"], x["nombre"].casefold()))
+
+    def aplicar_vdj(self, miembro: str, items=None, *, comprobar_abierto: bool = True) -> dict:
+        """Descarga la configuración de VirtualDJ de `miembro` y la aplica sobre este PC (con backup previo)."""
+        self._exigir()
+        raw = self.storage.get_json(self._ruta_vdj_cfg(miembro))
+        if raw is None:
+            raise KeyError("Esa persona todavía no compartió su configuración de VirtualDJ")
+        home = self._vdj_home()
+        if home is None:
+            raise ValueError("No encontré la carpeta de VirtualDJ en este PC")
+        return vdj_config.aplicar_paquete(raw, home, items=items, comprobar_abierto=comprobar_abierto)
 
     def detener_vigilante(self):
         if getattr(self, "_parar", None):

@@ -136,6 +136,13 @@ def enqueue_job(kind, label, fn, key=None, run=None):
     return {"ok": True, "queued": 1, "position": pos, "job": jid}
 
 
+def falta_componente(*ids: str):
+    """Si falta alguno de los componentes `ids` -> respuesta para el cliente {ok: False, falta, error}; si no, None."""
+    from djhub.core import componentes
+    f = componentes.faltante(*ids)
+    return {"ok": False, "falta": f, "error": str(componentes.ComponenteFaltante(f))} if f else None
+
+
 def start_run(source: str, force=False, steps: dict | None = None, dest: str = ""):
     """Agrega a la cola: cada link es una playlist; se procesan de a una (las canciones de una
     playlist sí bajan en paralelo). Se puede agregar mientras otra está en curso."""
@@ -148,6 +155,9 @@ def start_run(source: str, force=False, steps: dict | None = None, dest: str = "
         return {"ok": False, "error": "Pega un link de SoundCloud o YouTube"}
     if urls and not force and A.vpn and A.vpn.get("on") is False:
         return {"ok": False, "confirm": "vpn", "detail": A.vpn.get("detail", "")}
+    if any((steps or {}).get(k) for k in ("analisis", "cues")):    # lo pidió: avisa en vez de descargar sin analizar
+        if (f := falta_componente("analisis")):
+            return f
     dest = om.safe_name(dest) if dest else ""
     known = {u for q in A.queue if q["status"] in ("en cola", "procesando") for u in q["urls"]}
     added = 0
@@ -346,6 +356,9 @@ def start_library(body: dict):
     if not paths:
         return {"ok": False, "error": "No hay canciones que procesar con esos pasos"}
     steps = body.get("steps") or []
+    if "analisis" in steps or "cues" in steps:
+        if (f := falta_componente("analisis")):
+            return f
     target = body.get("target") if body.get("target") in ("virtualdj", "rekordbox") else None
 
     def job(R):
@@ -546,7 +559,7 @@ def sharing_estado_ligero():
     cont = (e.get("resumen") or {}).get("contadores") or {}
     return {"configurado": e["configurado"], "biblioteca": e["biblioteca"], "rol": e["rol"],
             "puede_subir": bool(e["configurado"] and s.puede_subir()), "puede_invitar": e["puede_invitar"],
-            "es_creador": e["es_creador"], "error": e["error"], "subida": e["subida"], "bajada": e["bajada"],
+            "es_creador": e["es_creador"], "error": e["error"], "error_codigo": e["error_codigo"], "correo": e["correo"], "subida": e["subida"], "bajada": e["bajada"],
             "sincronia": e["sincronia"],
             "contadores": cont or None, "para_bajar_n": cont.get("para_bajar", 0), "sugerencias": e["sugerencias"],
             "backend": e["backend"] or s.ajustes().get("backend")}
@@ -554,7 +567,7 @@ def sharing_estado_ligero():
 
 def sharing_error(e: Exception) -> dict:
     """Excepción del motor -> {ok:false, error, codigo?, url?} con texto corto para el usuario."""
-    from djhub.sharing import cloudflare, invites, storage
+    from djhub.sharing import cloudflare, drive, invites, storage, sync
     notify.dlog(f"sharing: {type(e).__name__}: {e!r} causa={e.__cause__!r}"[:600])
     if isinstance(e, cloudflare.R2NoActivado):
         return {"ok": False, "error": str(e), "codigo": "r2_no_activado", "url": e.url}
@@ -565,6 +578,10 @@ def sharing_error(e: Exception) -> dict:
             return {"ok": False, "codigo": "token_invalido",
                     "error": "Ese token no sirve: revisa que lo copiaste completo y que tiene los permisos del asistente"}
         return {"ok": False, "error": f"Cloudflare dice: {e}"}
+    if isinstance(e, drive.SesionCaducada):
+        return {"ok": False, "codigo": "drive_sesion_caducada", "error": str(e)}
+    if isinstance(e, sync.DriveNoConfigurado):
+        return {"ok": False, "codigo": "drive_sin_configurar", "error": str(e)}
     if isinstance(e, storage.AccesoDenegado):
         return {"ok": False, "codigo": "revocado", "error": "Tu acceso a la biblioteca fue revocado o no alcanza para esto"}
     if isinstance(e, invites.NombreEnUso):
@@ -572,8 +589,10 @@ def sharing_error(e: Exception) -> dict:
     if isinstance(e, invites.CodigoInvalido):
         return {"ok": False, "codigo": "codigo_invalido", "error": str(e)}
     if isinstance(e, (OSError, ConnectionError, TimeoutError)) or (
-            isinstance(e, storage.StorageError) and str(e).startswith("Error de red")):
+            isinstance(e, storage.StorageError) and str(e).startswith(("Error de red", "Sin conexión"))):
         return {"ok": False, "codigo": "sin_internet", "error": "Sin internet: revisa tu conexión e inténtalo de nuevo"}
+    if isinstance(e, storage.StorageError):                            # los de Drive ya vienen cortos y en español
+        return {"ok": False, "error": str(e)}
     if isinstance(e, KeyError):
         return {"ok": False, "error": str(e.args[0]) if e.args else "No encontrado"}
     if isinstance(e, (PermissionError, ValueError, RuntimeError)):
@@ -704,12 +723,114 @@ def _sharing_arrancar(s):
     return {"ok": True, "estado": s.estado()}
 
 
+_DRIVE_LOGIN = None
+_DRIVE_LOGIN_LOCK = threading.Lock()
+
+
+def _abrir_navegador(url: str):
+    webbrowser.open(url)
+
+
+def _drive_login(s, crear: bool = True):
+    """La sesión de login con Google de este proceso (una sola). Sin `client_id` en la config -> DriveNoConfigurado."""
+    from djhub.sharing import drive_login, sync
+    global _DRIVE_LOGIN
+    with _DRIVE_LOGIN_LOCK:
+        if not crear and _DRIVE_LOGIN is None:
+            return None
+        cid, secreto = sync.drive_config(s.raw)
+        if _DRIVE_LOGIN is None or _DRIVE_LOGIN._id != cid or _DRIVE_LOGIN._secret != secreto:
+            _DRIVE_LOGIN = drive_login.SesionLogin(cid, secreto)
+        return _DRIVE_LOGIN
+
+
+def _drive_texto(body: dict, clave: str, maximo: int, falta: str) -> str:
+    v = body.get(clave)
+    if not isinstance(v, str) or not v.strip():
+        raise ValueError(falta)
+    v = v.strip()
+    if len(v) > maximo or any(ord(c) < 32 for c in v):
+        raise ValueError(falta)
+    return v
+
+
+def _sharing_drive_api(method: str, accion: str, s, body: dict) -> dict:
+    """/api/sharing/drive/<accion>: login con Google, crear la biblioteca, unirse, reconectar, invitar y revocar."""
+    from djhub.sharing import invites, sync
+    if method == "GET":
+        if accion != "estado":
+            return {"ok": False, "error": "No existe esa acción"}
+        try:
+            sync.drive_config(s.raw)
+            configurado = True
+        except sync.DriveNoConfigurado:
+            configurado = False
+        login = _drive_login(s, crear=False) if configurado else None
+        return {"ok": True, "configurado": configurado, **(login.estado() if login else {"estado": "inactivo", "correo": None})}
+    if accion == "iniciar":
+        url = _drive_login(s).iniciar()
+        if body.get("abrir", True) is not False:
+            try:
+                _abrir_navegador(url)
+            except Exception:                                          # noqa: BLE001 (la interfaz muestra el enlace)
+                pass
+        return {"ok": True, "url": url, "estado": "esperando"}
+    if accion == "cancelar":
+        login = _drive_login(s, crear=False)
+        if login:
+            login.cancelar()
+        return {"ok": True}
+    if accion in ("crear", "unirse", "reconectar"):
+        login = _drive_login(s)
+        if accion == "reconectar":
+            if not (s.configurado and (s.conn or {}).get("backend") == "drive"):
+                raise ValueError("Esta biblioteca no está en Google Drive")
+        else:
+            _sharing_ya_configurado(s)
+        if accion == "crear":
+            nb = _drive_texto(body, "nombre_bib", 100, "Escribe el nombre de la biblioteca")
+            yo = _drive_texto(body, "mi_nombre", 60, "Escribe tu nombre")
+            rt, correo = login.tomar()
+            sync.crear_biblioteca_drive(nb, yo, rt, correo, raw=s.raw)
+        elif accion == "unirse":
+            codigo = body.get("codigo")
+            if not isinstance(codigo, str) or not codigo.strip():
+                raise ValueError("Pega el código de invitación")
+            yo = body.get("mi_nombre")
+            yo = yo.strip()[:60] if isinstance(yo, str) and yo.strip() else None
+            rt, correo = login.tomar()
+            invites.unirse_drive(codigo, yo, rt, correo, raw=s.raw)
+        else:
+            rt, correo = login.tomar()
+            sync.reconectar_drive(rt, correo, raw=s.raw)
+        login.olvidar()
+        return _sharing_arrancar(s)
+    s._exigir()
+    if (s.conn or {}).get("backend") != "drive":
+        raise ValueError("Esta biblioteca no está en Google Drive")
+    if accion == "invitar":
+        correo = body.get("correo")
+        nombre = body.get("nombre")
+        if not isinstance(correo, str) and not body.get("es_para_mi"):
+            raise ValueError("Escribe el correo de Google de la persona")
+        codigo = s.invitar(str(body.get("rol") or ""), bool(body.get("es_para_mi")),
+                           nombre.strip() if isinstance(nombre, str) and nombre.strip() else None,
+                           correo=correo if isinstance(correo, str) else None)
+        return {"ok": True, "codigo": codigo}
+    if accion == "revocar":
+        s.revocar(str(body.get("id") or ""))
+        return {"ok": True}
+    return {"ok": False, "error": "No existe esa acción"}
+
+
 def sharing_api(method: str, path: str, q: dict, body: dict) -> dict:
     """Endpoints /api/sharing/*. `q`: query string ya separada (listas de parse_qs); `body`: JSON del POST."""
     from djhub.sharing import cloudflare, invites, sync
     s = sync.instancia()
     name = path[len("/api/sharing"):].strip("/")
     try:
+        if name.startswith("drive/"):
+            return _sharing_drive_api(method, name[len("drive/"):], s, body)
         if method == "GET":
             if name == "":
                 res = None
@@ -746,6 +867,10 @@ def sharing_api(method: str, path: str, q: dict, body: dict) -> dict:
                 if not s.configurado:
                     return {"ok": True, "sugerencias": []}
                 return {"ok": True, "sugerencias": s.sugerencias(ruta=q.get("ruta", [None])[0] or None)}
+            if name == "vdj":
+                return {"ok": True, "local": s.vdj_local(),
+                        "compartidas": s.vdj_disponibles() if s.configurado else [],
+                        "puede_subir": bool(s.configurado and s.puede_subir())}
             return {"ok": False, "error": "No existe esa acción"}
 
         # ---- POST
@@ -780,7 +905,8 @@ def sharing_api(method: str, path: str, q: dict, body: dict) -> dict:
         if name == "decodificar":
             d = invites.decodificar_codigo(str(body.get("codigo") or ""))
             return {"ok": True, "nombre_biblioteca": d["nombre_biblioteca"], "rol": d["rol"],
-                    "es_para_mi": bool(d.get("es_para_mi")), "nombre": d.get("nombre") or ""}
+                    "es_para_mi": bool(d.get("es_para_mi")), "nombre": d.get("nombre") or "",
+                    "backend": d.get("backend") or "r2"}
         if name == "unirse":
             _sharing_ya_configurado(s)
             invites.unirse(str(body.get("codigo") or ""), str(body.get("mi_nombre") or "").strip() or None)
@@ -852,7 +978,8 @@ def sharing_api(method: str, path: str, q: dict, body: dict) -> dict:
             return {"ok": True, "estado": s.estado()}
         if name == "invitar":
             codigo = s.invitar(str(body.get("rol") or ""), bool(body.get("es_para_mi")),
-                               str(body.get("nombre") or "").strip() or None)
+                               str(body.get("nombre") or "").strip() or None,
+                               correo=body.get("correo") if isinstance(body.get("correo"), str) else None)
             return {"ok": True, "codigo": codigo}
         if name == "rol":
             return {"ok": True, **s.cambiar_rol(str(body.get("id") or ""), str(body.get("rol") or ""))}
@@ -864,6 +991,22 @@ def sharing_api(method: str, path: str, q: dict, body: dict) -> dict:
             aplicados = s.usar_la_suya(str(body.get("hash") or ""), str(body.get("autor") or ""),
                                        campos if isinstance(campos, list) else None)
             return {"ok": True, "campos": aplicados}
+        if name == "vdj/publicar":
+            items = body.get("items")
+            if items is not None and (not isinstance(items, list) or not all(isinstance(x, str) for x in items)):
+                raise ValueError("Elige qué elementos compartir")
+            zp = body.get("zip_path")
+            if zp is not None and not isinstance(zp, str):
+                raise ValueError("Ruta de zip no válida")
+            return {"ok": True, **s.publicar_vdj(items=items, zip_path=(zp or "").strip() or None)}
+        if name == "vdj/aplicar":
+            miembro = body.get("miembro")
+            if not isinstance(miembro, str) or not miembro.strip():
+                raise ValueError("Elige de quién aplicar la configuración")
+            items = body.get("items")
+            if items is not None and (not isinstance(items, list) or not all(isinstance(x, str) for x in items)):
+                raise ValueError("Elige qué elementos aplicar")
+            return {"ok": True, **s.aplicar_vdj(miembro.strip(), items=items)}
         return {"ok": False, "error": "No existe esa acción"}
     except Exception as e:                                             # noqa: BLE001
         return sharing_error(e)
@@ -972,26 +1115,102 @@ def rename_genre(old: str, new: str):
         for k in [k for k in c if k.startswith(a)]:
             c[b + k[len(a):]] = c.pop(k)
     acache.update(fn)
+    from djhub.core import listas
+    listas.renombrar_prefijo(a, b)               # las rutas a mano de las listas siguen a la carpeta
     reload_config()
     om.collection_index()
     return res
+
+
+def _listas_filas() -> list[dict]:
+    """Filas {path, folder, subgenero, name} de toda la biblioteca, con el mismo subgénero que usa la exportación."""
+    from djhub import exporters
+    from djhub.core import listas
+    root = om.C["root"]
+    cache = {os.path.normcase(k): v for k, v in exporters.load_cache().items()}
+    tracks = []
+    for folder in om.music_folders():
+        for p in om.audio_files(root / folder, recursive=True):
+            v = cache.get(os.path.normcase(str(p))) or {}
+            tracks.append((p, v if (v.get("cues") or v.get("bpm") or v.get("subgenero_manual")) else {}))
+    return listas.filas_desde_tracks(root, tracks)
+
+
+def _listas_item(x: dict, filas: list[dict]) -> dict:
+    from djhub.core import listas
+    rutas = listas.canciones(x, filas)
+    existen = {os.path.normcase(os.path.normpath(f["path"])) for f in filas}
+    faltan = [p for p in (x.get("agregadas") or []) + (x.get("sacadas") or [])
+              if os.path.normcase(os.path.normpath(p)) not in existen]
+    return {"id": x["id"], "nombre": x["nombre"], "carpetas": x["carpetas"], "subgeneros": x["subgeneros"],
+            "agregadas": x["agregadas"], "sacadas": x["sacadas"], "total": len(rutas), "rutas": rutas,
+            "no_encontradas": faltan}
+
+
+def listas_estado() -> dict:
+    from djhub.core import listas
+    filas = _listas_filas()
+    carpetas: dict[str, int] = {}
+    for f in filas:
+        if f["folder"]:
+            carpetas[f["folder"]] = carpetas.get(f["folder"], 0) + 1
+    subs = listas.conteos_subgeneros(filas)
+    return {"listas": [_listas_item(x, filas) for x in listas.cargar()],
+            "carpetas": [{"nombre": n, "n": carpetas.get(n, 0)} for n in om.music_folders()],
+            "subgeneros": [{"nombre": n, "n": c} for n, c in sorted(subs.items(), key=lambda t: t[0].casefold())]}
+
+
+def listas_api(p: str, body: dict) -> dict:
+    """POST /api/listas/<accion>. Nunca toca la música: solo `_config/listas.json`."""
+    from djhub.core import listas
+    try:
+        filas = _listas_filas()
+        if p == "guardar":
+            x = listas.guardar_lista(body)
+            return {"ok": True, "lista": _listas_item(x, filas)}
+        if p == "borrar":
+            if not listas.borrar(str(body.get("id") or "")):
+                return {"ok": False, "error": "La lista ya no existe"}
+            return {"ok": True}
+        if p in ("agregar", "sacar"):
+            rutas = [str(r) for r in body.get("rutas") or []]
+            id = str(body.get("id") or "")
+            x = listas.agregar(id, rutas) if p == "agregar" else listas.sacar(id, rutas, filas)
+            return {"ok": True, "n": len(rutas), "lista": _listas_item(listas._norm(x), filas)}
+        if p == "vista":
+            tmp = {k: [str(v) for v in body.get(k) or []] for k in ("carpetas", "subgeneros", "agregadas", "sacadas")}
+            return {"ok": True, "n": len(listas.canciones(tmp, filas))}
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": False, "error": "Acción desconocida"}
 
 
 def share_job(kind: str, body: dict):
     """Exportar (rekordbox / paquete para compartir) o importar un paquete, en segundo plano."""
     from djhub import exporters
     names = {"rekordbox": "Exportar a rekordbox", "paquete": "Paquete para compartir", "importar": "Importar paquete"}
+    lista_paths = None
+    if kind == "paquete" and body.get("lista"):
+        from djhub.core import listas
+        x = listas.obtener(str(body["lista"]))
+        if x is None:
+            return {"ok": False, "error": "La lista ya no existe"}
+        lista_paths = listas.canciones(x, _listas_filas())
+        if not lista_paths:                     # sin rutas, export_pack tomaría toda la biblioteca
+            return {"ok": False, "error": "Esa lista no tiene canciones"}
     R = pipeline.Run(names[kind])
     R.phase = names[kind]
 
     def job():
         raw = om.C["raw"]
         if kind == "rekordbox":
-            out = exporters.export_rekordbox(raw, log=om.say)
+            out = exporters.export_rekordbox(raw, log=om.say, nota=R.note)
             R.note(f"XML listo: {out}")
         elif kind == "paquete":
             paths = None
-            if body.get("ultima") and A.last_paths:
+            if lista_paths is not None:
+                paths = lista_paths
+            elif body.get("ultima") and A.last_paths:
                 paths = A.last_paths
             out = exporters.export_pack(raw, folder=body.get("carpeta") or None, paths=paths,
                                         audio=bool(body.get("audio", True)), log=om.say)
@@ -1033,7 +1252,7 @@ def pick_file(initial="", title="Elige el paquete", filetypes=None):
 def dj_check(target, ruta="", music_root=None, raw=None):
     """Estado del programa DJ elegido: {target, ruta, estado}. estado: detectado | no_encontrado | sin_configurar | invalido.
     VirtualDJ: busca su database.xml (la configurada, la del disco de la música o la de Documentos).
-    rekordbox no se detecta: la ruta (o <música>/_config/rekordbox.xml) vale si existe la carpeta de música."""
+    rekordbox no se detecta: la ruta (o la de `exporters.rekordbox_path`) vale si existe la carpeta de música."""
     from djhub.analyzer import vdj
     ruta = str(ruta or "").strip()
     if target == "virtualdj":
@@ -1049,7 +1268,8 @@ def dj_check(target, ruta="", music_root=None, raw=None):
         return {"target": target, "ruta": ruta, "estado": "no_encontrado" if ruta else "sin_configurar"}
     if target == "rekordbox":
         if not ruta and music_root:
-            ruta = str(Path(music_root) / "_config" / "rekordbox.xml")
+            from djhub import exporters
+            ruta = str(exporters.rekordbox_path({"base_dir": (raw or {}).get("base_dir"), "music_root": music_root}))
         ok = bool(music_root) and Path(music_root).is_dir()
         return {"target": target, "ruta": ruta, "estado": "detectado" if ok and ruta else "sin_configurar"}
     return {"target": "ninguno", "ruta": "", "estado": "sin_configurar"}
@@ -1061,7 +1281,7 @@ def dj_state(raw, root):
     an = (raw or {}).get("analyzer") or {}
     target = exp.get("target") or ("virtualdj" if an.get("virtualdj_db") else "ninguno")
     ruta = exp.get("rekordbox_xml", "") if target == "rekordbox" else an.get("virtualdj_db", "")
-    return dj_check(target, ruta, root)
+    return dj_check(target, ruta, root, raw)
 
 
 def pick_folder(initial=""):
@@ -1205,6 +1425,9 @@ class H(BaseHTTPRequestHandler):
             return
         if not self._auth():
             return self._json({"error": "token"}, 403)
+        if path == "/api/componentes":
+            from djhub.core import componentes
+            return self._json({"componentes": componentes.estado(), "instalacion": componentes.instalacion()})
         if path == "/api/audio" and A.config_ok:
             return self._audio()
         if path == "/api/cover" and A.config_ok:
@@ -1255,6 +1478,8 @@ class H(BaseHTTPRequestHandler):
             from urllib.parse import parse_qs, urlsplit
             from djhub.core import catalog
             return self._json(catalog.track_detail(parse_qs(urlsplit(self.path).query).get("p", [""])[0]))
+        if path == "/api/listas" and A.config_ok:
+            return self._json(listas_estado())
         if path == "/api/library" and A.config_ok:
             from djhub.core import catalog
             return self._json(catalog.scan())
@@ -1305,6 +1530,9 @@ class H(BaseHTTPRequestHandler):
             if A.busy:
                 return self._json({"ok": False, "error": "Hay procesos en curso: instala cuando terminen"})
             return self._json(app_update.install())
+        if p == "/api/componentes/instalar":
+            from djhub.core import componentes
+            return self._json(componentes.iniciar(str(body.get("id") or "")))
         if p == "/api/pickfolder":
             path = pick_folder(body.get("initial", ""))
             return self._json({"ok": path is not None, "path": path or ""})
@@ -1365,9 +1593,12 @@ class H(BaseHTTPRequestHandler):
             return self._json(clear_queue(body))
         if p == "/api/library/dismiss":
             from djhub.core import catalog
-            if A.busy:
-                return self._json({"ok": False, "error": "Espera a que termine el proceso en curso"})
-            return self._json({"ok": True, "n": catalog.dismiss(body.get("paths") or [])})
+            # solo marca la carpeta como correcta en el análisis (escritura atómica con candado):
+            # se puede hacer con un proceso en curso
+            n = catalog.dismiss(body.get("paths") or [])
+            if not n:
+                return self._json({"ok": False, "error": "Esa canción cambió de lugar. Actualiza la lista"})
+            return self._json({"ok": True, "n": n})
         if p == "/api/library/dupok":
             from djhub.core import catalog
             return self._json(catalog.dup_keep(body.get("paths") or []))
@@ -1405,6 +1636,8 @@ class H(BaseHTTPRequestHandler):
             return self._json(start_library(body))
         if p == "/api/review":
             return self._json(apply_review(body.get("answers") or []))
+        if p.startswith("/api/listas/") and A.config_ok:
+            return self._json(listas_api(p.rsplit("/", 1)[1], body))
         if p == "/api/export":
             kind = body.get("tipo")
             if kind not in ("rekordbox", "paquete"):
@@ -1418,7 +1651,7 @@ class H(BaseHTTPRequestHandler):
             path = pick_file(body.get("initial", ""), body.get("title") or "Elige el paquete", body.get("filetypes"))
             return self._json({"ok": path is not None, "path": path or ""})
         if p == "/api/djcheck":
-            return self._json({"ok": True, **dj_check(body.get("target", ""), body.get("ruta", ""), body.get("music_root") or None)})
+            return self._json({"ok": True, **dj_check(body.get("target", ""), body.get("ruta", ""), body.get("music_root") or None, om.C["raw"])})
         if p == "/api/genres/create":
             name = om.safe_name((body.get("name") or "").strip())
             if not name or name.startswith((".", "_")):

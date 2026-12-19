@@ -11,8 +11,10 @@ No necesitas DJ hub ni descargar nada.
      los que detecte VirtualDJ), hot cues, energia (User 2)
      y subgenero (User 1). Cierra VirtualDJ antes. Hace copia de seguridad de tu base de datos.
    - instalar-rekordbox.bat : crea rekordbox-listo.xml. En rekordbox: Preferencias > Avanzado >
-     Base de datos > "rekordbox xml" > elige ese archivo; luego en la barra lateral
-     "rekordbox xml" > "DJ hub" > clic derecho > Importar.
+     Base de datos > "rekordbox xml" > elige ese archivo, y en Preferencias > Vista > Diseno
+     marca "rekordbox xml". Luego en la barra lateral: "rekordbox xml" > "DJ hub" >
+     clic derecho en la lista > Importar. Si las canciones ya estaban en tu coleccion,
+     quitalas de ahi antes: si no, entran sin hot cues ni energia.
 3. Otro programa (Serato, Traktor, Mixxx, Engine...): importa la carpeta Musica. Cada archivo
    trae en sus tags el BPM, el genero, la energia (Agrupacion: E01-E10) y los hot cues
    escritos en el comentario.

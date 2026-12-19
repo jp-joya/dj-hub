@@ -19,6 +19,7 @@
   },
   "analyzer": {
     "virtualdj_db": "",
+    "virtualdj_home": "",
     "excluir_carpetas": [],
     "campo_genero": "User1",
     "campo_energia": "User2",
@@ -46,12 +47,20 @@
   "strip_patterns": [],
   "sharing": {
     "backend": "r2",
-    "excluir": ["Propias"],
-    "privadas": ["Propias"],
+    "excluir": [
+      "Propias"
+    ],
+    "privadas": [
+      "Propias"
+    ],
     "auto_compartir": true,
     "auto_bajar": false,
     "cada_min": 60,
     "ver_sugerencias": false,
-    "gracia_rol_dias": 7
+    "gracia_rol_dias": 7,
+    "drive": {
+      "client_id": "745530415379-n4l7qmmi90qn7c3ju5jgghci0sbsckcp.apps.googleusercontent.com",
+      "client_secret": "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"
+    }
   }
 }

@@ -12,21 +12,23 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from djhub import config as hubcfg
-from djhub.analyzer import audio, energy, structure
+from djhub.analyzer import audio, energy   # `structure` (librosa) se importa dentro de las funciones
 from djhub.analyzer.library import ANALYSIS_VERSION, load_config, save_json
 
 MIN_CAL = 20   # canciones mínimas para calibrar la escala de energía
 
 
-def _structure(path):
-    """Corre en un proceso aparte (CPU): estructura + tonalidad con el mismo audio."""
-    from djhub.analyzer import key
+def _structure(path, rango=None, con_key=True):
+    """Corre en un proceso aparte (CPU): estructura + tonalidad con el mismo audio. `rango`: BPM del género."""
+    from djhub.analyzer import structure
     y = audio.load(path, structure.SR)
-    r = structure.analyze(y)
-    try:
-        r["key"] = key.detect(y, structure.SR)
-    except Exception:
-        pass
+    r = structure.analyze(y, rango=rango)
+    if con_key:
+        from djhub.analyzer import key
+        try:
+            r["key"] = key.detect(y, structure.SR)
+        except Exception:
+            pass
     return r
 
 
@@ -46,10 +48,16 @@ class Analyzer:
         self.cache = cache.load()          # solo para calibrar; las escrituras van por cache.put (sin pisar a nadie)
         self.cal = energy.load_cal(self.cal_path)
         self.use_genre = self.cfg["genero"] if use_genre is None else use_genre
+        from djhub.core import componentes
+        componentes.exigir("analisis")
+        if self.use_genre and not componentes.instalado("genero"):
+            self.use_genre = False               # sin «Detectar género» se analiza igual, sin subgénero
         self.log = log
         self.genre_ready = False
         self.genre_error = ""
         self.lock = threading.Lock()
+        from djhub.analyzer.library import genre_settings
+        self.S = genre_settings()
         n = self.cfg.get("procesos") or max(1, min(4, (os.cpu_count() or 2) - 2))
         self.pool = ProcessPoolExecutor(max_workers=n)
 
@@ -74,14 +82,17 @@ class Analyzer:
         """Lanza el análisis de estructura (en paralelo). Devuelve un Future."""
         return self.pool.submit(_structure, str(path))
 
-    def finish(self, path: Path, r: dict) -> dict:
-        """Completa el resultado de estructura con género y energía."""
+    def finish(self, path: Path, r: dict, carpeta: str = "") -> dict:
+        """Completa el resultado de estructura con género y energía. `carpeta`: la carpeta de género de la
+        canción, si ya se sabe; con la familia conocida, el BPM se ajusta al rango de su género (reggaeton...)."""
         if self.use_genre and self.load_genre():
             from djhub.analyzer import genre
             y16 = audio.load(str(path), genre.SR)
             drops = [c["pos"] for c in r["cues"] if c["nombre"].startswith(("Drop", "Entrada"))]
             with self.lock:   # una sola inferencia a la vez en la GPU
                 r["genero"] = genre.classify(y16, drops[:3] or [r["duracion"] * 0.5])
+        from djhub.analyzer.library import ajustar_tempo
+        r = ajustar_tempo(r, carpeta, self.S, lambda rg: self.pool.submit(_structure, str(path), rg, False).result())
         cal = self.calibration()
         if cal and r.get("features"):
             r["energia"] = energy.level(r["features"], cal)

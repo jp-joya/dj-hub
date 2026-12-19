@@ -86,7 +86,7 @@ header { display: flex; align-items: center; gap: var(--s3); }   /* barra de tí
 .dj-st:empty { display: none; }
 .dj-st .chip { display: inline-flex; align-items: center; gap: var(--s1); } .dj-st .chip .icon { width: 14px; height: 14px; }
 .dj-help { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--s3); margin: var(--s2) 0 var(--s3); font-size: 13px; color: var(--muted); }
-.dj-help b { color: var(--text); font-weight: 600; } .dj-help ol { margin: var(--s2) 0; padding-left: var(--s4); } .dj-help li { margin: var(--s1) 0; }
+.dj-help b { color: var(--text); font-weight: 600; } .dj-help ol { margin: var(--s2) 0; padding-left: var(--s4); } .dj-help li { margin: var(--s1) 0; } .dj-help p { margin: var(--s2) 0; }
 .dj-help .inline { align-items: center; flex-wrap: wrap; } .dj-help .tag { white-space: normal; overflow-wrap: anywhere; font-family: var(--font-mono); border-radius: var(--radius-xs); }
 .dj-help .btn.copied { color: var(--ok); }
 .chip.bad { background: var(--bad-soft); color: var(--bad); } .chip.info { background: var(--info-soft); color: var(--info); }
@@ -128,6 +128,7 @@ header { display: flex; align-items: center; gap: var(--s3); }   /* barra de tí
 .opts { display: grid; gap: 6px; }
 .opt { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--radius); border: 1px solid var(--border); cursor: pointer; font-size: 13.5px; }
 .opt:hover { border-color: var(--border-2); } .opt input { accent-color: var(--accent); }
+.opt:has(input:disabled) { opacity: .4; cursor: not-allowed; }
 .opt .sub { color: var(--faint); font-size: 12px; margin-left: auto; white-space: nowrap; }
 .field { width: 100%; height: 34px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 11px; outline: 0; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
 textarea.field { height: auto; padding: 9px 11px; }
@@ -499,6 +500,8 @@ body:has(.dot.trabajando) .brand svg path:nth-child(3n+1) { animation-delay: -.6
 .wrow { display: grid; grid-template-columns: 18px 40px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--border);
   transition: background var(--dur-fast); }
 .wrow:hover { background: var(--surface-2); } .wrow.sel { background: var(--brand-soft); } .wrow.pend { opacity: .6; }
+.wrow.leaving { opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .wrow.leaving { transition: none; } }
 .wr-name { min-width: 0; } .wr-name b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr-name span { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr-meta { flex-wrap: nowrap; } .wr-meta .arrow { color: var(--faint); }
@@ -800,6 +803,8 @@ body:has(.drawer.open) .nowplaying, body:has(.drawer.open) #ytn, body:has(.drawe
 .upn .up-bar { height: 6px; border-radius: var(--radius-xs); background: var(--surface-3); margin-top: 8px; overflow: hidden; } .upn .up-bar i { display: block; height: 100%; background: var(--accent); transition: width var(--dur-slow); }
 .dropov { position: fixed; inset: 0; z-index: var(--z-popover); display: none; align-items: center; justify-content: center; font-size: 24px; font-weight: 600; background: color-mix(in srgb, var(--bg) 78%, transparent); color: var(--text); pointer-events: none; }
 .dropov.show { display: flex; } .dropov span { padding: 36px 56px; border: 2px dashed var(--accent); border-radius: var(--radius-lg); }
+.set-kv .up-bar { flex-basis: 100%; height: 6px; border-radius: var(--radius-xs); background: var(--surface-3); overflow: hidden; } .set-kv .up-bar i { display: block; height: 100%; background: var(--accent); transition: width var(--dur-slow); }
+@media (prefers-reduced-motion: reduce) { .set-kv .up-bar i { transition: none; } }
 .upprog { position: fixed; right: 16px; bottom: 16px; z-index: var(--z-float); min-width: 240px; max-width: 340px; padding: 10px 14px; border-radius: var(--radius); background: var(--surface-3); border: 1px solid var(--border-2); font-size: 12.5px; }
 .upprog .up-bar { height: 5px; border-radius: var(--radius-xs); background: var(--surface-2); margin-top: 6px; overflow: hidden; } .upprog .up-bar i { display: block; height: 100%; background: var(--accent); }
 .lib-table tr.hl > td { box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent); }
@@ -886,7 +891,41 @@ body:has(.drawer.open) .nowplaying, body:has(.drawer.open) #ytn, body:has(.drawe
 @media (prefers-reduced-motion: reduce) {
   .lib-more, .fchip, .sel-only, .exp-menu { animation: none !important; }
   .lib-table th .grip { transition: none; }
+  .ls-chk, .ls-x { transition: none; }
 }
+/* Listas: selector en la Biblioteca y diálogo Nueva/Editar lista */
+.lib-row .lf-sel.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-2); }
+.ls-body { max-height: calc(100vh - 14 * var(--s2)); overflow: auto; padding: var(--s1); margin: calc(var(--s1) * -1); }
+.ls-f { display: grid; gap: var(--s1); font-size: 12.5px; color: var(--muted); }
+.field[aria-invalid="true"] { border-color: var(--bad); }
+.ls-err { display: flex; align-items: center; gap: var(--s1); color: var(--bad); font-size: 12.5px; margin-top: var(--s1); }
+.ls-err:empty { display: none; }
+.ls-err .icon { width: 14px; height: 14px; flex: none; }
+.ls-sec { border: 0; padding: 0; margin: var(--s4) 0 0; min-width: 0; }
+.ls-sec legend { padding: 0; margin-bottom: var(--s2); font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.ls-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11em, 1fr)); gap: var(--s1) var(--s3); }
+.ls-scroll { max-height: calc(var(--s6) * 6); overflow: auto; }
+.ls-q { margin-bottom: var(--s2); height: 34px; }
+.ls-chk { display: flex; align-items: center; gap: var(--s2); min-height: 32px; padding: var(--s1) var(--s2); border-radius: var(--radius-sm); font-size: 13px; cursor: pointer; transition: background var(--dur-fast) var(--ease-out); }
+.ls-chk:hover { background: var(--surface-2); }
+.ls-chk:has(input:checked) { background: var(--brand-soft); }
+.ls-chk[hidden] { display: none; }
+.ls-chk input { accent-color: var(--accent); width: 15px; height: 15px; flex: none; cursor: pointer; margin: 0; }
+.ls-chk input:focus-visible, .ls-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ls-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-n { font: 400 12px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--faint); }
+.ls-vacio { color: var(--faint); font-size: 13px; }
+.ls-list { display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; max-height: calc(var(--s6) * 5); overflow: auto; }
+.ls-li { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s1) var(--s1) var(--s3); background: var(--surface-2); border-radius: var(--radius-sm); font-size: 13px; }
+.ls-li .chip { display: inline-flex; align-items: center; gap: var(--s1); flex: none; }
+.ls-li .chip .icon { width: 14px; height: 14px; }
+.ls-x { display: grid; place-items: center; flex: none; width: calc(var(--s5) + var(--s1)); height: calc(var(--s5) + var(--s1)); border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; padding: 0; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.ls-x:hover { background: var(--surface-3); color: var(--text); }
+.ls-x .icon { width: 14px; height: 14px; }
+.ls-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; margin-top: var(--s5); }
+.ls-prev { font-size: 13px; color: var(--muted); }
+.ls-prev b { font: 500 13px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.ls-btns { display: flex; gap: var(--s2); margin-left: auto; }
 /* ===== v2.4 · Descarga, refresco, varios ===== */
 #view-proc .hero { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100vh - 150px); padding: 0 0 6vh;
   transition: padding var(--dur-slow) var(--ease-out), min-height var(--dur-hero) var(--ease-out); }
@@ -1131,6 +1170,37 @@ body.entering .shell > .wrap { animation: enterUp var(--dur-slow) var(--ease-out
 .intro-logo .pill::before { animation: pillGlow 2.4s ease-in-out infinite; }
 body:has(.dot.trabajando) .hero-t .pill::before { animation: pillGlow 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .hero-t .pill::before, .intro-logo .pill::before { animation: none !important; } }
+/* ---- componentes opcionales ---- */
+.comp-bar-wrap { margin-top: var(--s3); display: flex; justify-content: center; }
+.comp-bar-wrap[hidden] { display: none; }
+.comp-list { display: grid; gap: var(--s2); margin: 0 0 var(--s3); }
+.comp-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s1) var(--s3); align-items: start; padding: var(--s3); border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
+.comp-item:hover:not(.is-locked) { border-color: var(--border-2); }
+.comp-item.is-locked { cursor: default; }
+.comp-item input { margin-top: 3px; accent-color: var(--accent); cursor: pointer; }
+.comp-item input:disabled { cursor: default; }
+.comp-item input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.comp-info { min-width: 0; }
+.comp-name { font-size: 14px; font-weight: 600; color: var(--text); }
+.comp-desc { font-size: 12.5px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+.comp-dep { font-size: 12px; color: var(--faint); margin-top: var(--s1); }
+.comp-meta { display: flex; align-items: center; gap: var(--s2); white-space: nowrap; }
+.comp-sz { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--muted); }
+.comp-prog { margin-top: var(--s3); }
+.comp-prog-line { display: flex; align-items: center; gap: var(--s2); font-size: 12.5px; color: var(--muted); }
+.comp-bar { height: 6px; border-radius: var(--radius-xs); overflow: hidden; margin: var(--s2) 0; }
+.comp-bar > i { width: 100%; opacity: .6; }
+.set-kv .comp-bar { flex-basis: 100%; margin: 0; }
+.comp-det { margin-top: var(--s2); }
+.comp-det summary { border-radius: var(--radius-xs); }
+.comp-det summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.comp-det .log { max-height: 160px; margin-top: var(--s2); }
+.comp-err { margin: var(--s2) 0 0; max-width: none; border-color: var(--bad-line); }
+.comp-ask-desc { font-size: 13px; color: var(--faint); margin: calc(-1 * var(--s2)) 0 var(--s3); }
+body:has(.drawer.open) #compn { display: none; }
+body:has(#ytn.show) #compn { bottom: 108px; }
+@media (max-width: 640px) { .comp-item { grid-template-columns: auto minmax(0, 1fr); } .comp-meta { grid-column: 2; justify-content: flex-start; margin-top: var(--s1); } }
+@media (prefers-reduced-motion: reduce) { .comp-item { transition: none; } }
 </style>
 </head>
 <body class="booting">
@@ -1182,6 +1252,7 @@ body:has(.dot.trabajando) .hero-t .pill::before { animation: pillGlow 1.6s ease-
         <input type="file" id="upfile" hidden multiple accept="audio/*,.mp3,.wav,.flac,.aiff,.aif,.m4a,.ogg" onchange="importFiles([...this.files]);this.value=''">
       </div>
     </form>
+    <div class="comp-bar-wrap" id="comp-bar" hidden></div>
     <div class="hint" id="hint"></div>
   </section>
 
@@ -1287,6 +1358,7 @@ const IC = {
   sliders: _ic('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
   chart: _ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   edit: _ic('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  list: _ic('<path d="M8 6h13M8 12h13M8 18h13M3 6h0M3 12h0M3 18h0"/>'),
   cloud: _ic('<path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.6 12 3.5 3.5 0 0 0 6 19z"/>'),
   users: _ic('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
 };
@@ -1575,13 +1647,20 @@ function renderRun(poll) {
     </div>
     <div class="bar"><i style="width:${pct}%"></i></div>
     ${r.error ? `<div class="err-line" style="margin-top:14px">${esc(r.error)}</div>` : ""}
-    ${ytNotes(r.notes || [])}${vpnNotes()}
+    ${compNotes(r.notes || [])}${ytNotes(r.notes || [])}${vpnNotes()}
     ${total ? `<div class="run-body">${filtersHtml(r.tracks)}<div>${groupsHtml(r)}</div></div>` : groupsHtml(r)}
   </div>`;
   setHtml(box, html, !poll);
 }
+const COMP_NOTE_RE = /falta «Analizar canciones nuevas»/i;
+function compNotes(notes) {
+  const cn = (notes || []).filter(x => COMP_NOTE_RE.test(x));
+  if (!cn.length) return "";
+  return `<div class="notes"><div class="notes-t">${cn.map(esc).join("<br>")}</div>${compInstalado("analisis") ? "" : `<button class="btn btn-ghost btn-sm" type="button" onclick="compPrompt('analisis')">Instalar</button>`}</div>`;
+}
 function ytNotes(notes) {
   const n = ytWaiting();
+  notes = (notes || []).filter(x => !COMP_NOTE_RE.test(x));
   if (!notes.length && !n) return "";
   return `<div class="notes"><div class="notes-t">${notes.map(esc).join("<br>")}${!notes.length ? `Reintenta cuando YouTube responda o pásalas a Faltantes.` : ""}</div>${n ? `<button class="btn btn-ghost btn-sm" type="button" onclick="ytRetryMiss(this)">Pasar a Faltantes</button>` : ""}</div>`;
 }
@@ -1714,9 +1793,10 @@ $("form").addEventListener("submit", async e => {
 });
 async function submitRun(force) {
   if (!$("src").value.trim()) return toast("Pega un link de SoundCloud o YouTube", true);
-  const res = await withLoading($("go"), "Enviando…", () => api("/api/run", {source: $("src").value.trim(), force, steps: RUNSTEPS, dest: RUNSTEPS.genero ? "" : $("dest").value}));
+  const res = await withLoading($("go"), "Enviando…", () => api("/api/run", {source: $("src").value.trim(), force, steps: effectiveRunSteps(), dest: RUNSTEPS.genero ? "" : $("dest").value}));
   if (S) renderHint();
   if (res.confirm === "vpn") return askVpn(res.detail);
+  if (res.falta) return compPrompt(res.falta, () => submitRun(force));
   if (!res.ok) return toast(res.error, true);
   if (res.queued) toast(res.queued > 1 ? `${res.queued} playlists agregadas a la cola` : (S.queue_busy ? `En cola (posición ${res.position})` : "Empezando…"));
   $("src").value = ""; $("reviewbox").dataset.keys = ""; refresh();
@@ -1781,6 +1861,280 @@ function askText(etiqueta, {titulo = "Nombre", placeholder = "", ok = "Crear"} =
   return p;
 }
 $("confirm").addEventListener("mousedown", e => { if (e.target === $("confirm") && _dlg) dlgEnd(_dlg.cancel); });
+// ------------------------------------------------------------------ componentes opcionales
+let COMP = null, compTimer = null, compModal = null, compDlgSig = "", compDlgSeq = 0, compLastSt = "", compLastId = "", compPending = null, compPillSig = "";
+const compList = () => (COMP && COMP.componentes) || [];
+const compById = id => compList().find(c => c.id === id) || null;
+const compInstalado = id => { const c = compById(id); return c ? !!c.instalado : true; };
+const compName = id => (compById(id) || {}).nombre || id;
+const compFaltan = () => compList().filter(c => !c.instalado);
+const compInst = () => (COMP && COMP.instalacion) || {id: "", estado: "", lineas: [], ultima: "", error: ""};
+function compTotalMb(ids) {
+  const seen = new Set(), stack = [...ids];
+  let total = 0;
+  while (stack.length) {
+    const id = stack.pop();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const c = compById(id);
+    if (!c || c.instalado) continue;
+    total += c.tamano_mb || 0;
+    for (const d of c.depende_de || []) stack.push(d);
+  }
+  return total;
+}
+const compFmtMb = mb => mb >= 1000 ? "~" + (Math.round(mb / 100) / 10).toLocaleString("es") + " GB" : "~" + mb + " MB";
+function compStepText(inst) {
+  const lines = (inst && inst.lineas) || [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (/^(Instalando |Descargando y preparando |Modelo listo)/i.test(lines[i])) return lines[i];
+  }
+  return `Instalando ${compName((inst && inst.id) || "")}…`;
+}
+function compGenreSub() {
+  if (compInstalado("genero")) return "Usa la GPU si está disponible";
+  const inst = compInst();
+  if (inst.estado === "instalando" && inst.id === "genero") return "Instalando…";
+  return `No instalado (${compFmtMb(compTotalMb(["genero"]))})`;
+}
+function compRowHtml() {
+  const inst = compInst(), installing = inst.estado === "instalando", faltan = compFaltan();
+  const sub = !COMP ? "Comprobando…"
+    : installing ? `Instalando ${esc(compName(inst.id))}…`
+    : !faltan.length ? "Todos instalados"
+    : compInstalado("analisis") ? "Análisis instalado · falta Detectar género"
+    : "Solo base instalada";
+  const lbl = installing ? "Ver progreso" : faltan.length ? "Instalar…" : "Ver";
+  const bar = installing ? `<div class="bar comp-bar" role="progressbar" aria-label="Instalando ${esc(compName(inst.id))}"><i style="width:100%"></i></div>` : "";
+  return `<div class="set-kv"><div class="kv-l"><b>Componentes</b><small>${sub}</small></div>
+    <div class="inline"><button class="btn btn-ghost btn-sm" type="button" onclick="compOpenModal()" ${COMP ? "" : "disabled"}>${lbl}</button></div>${bar}</div>`;
+}
+function renderCompEntry() {
+  const el = $("comp-bar"); if (!el) return;
+  const inst = compInst(), installing = inst.estado === "instalando", faltan = compFaltan();
+  if (!COMP || (!installing && !faltan.length)) {
+    el.hidden = true;
+    if (el._h !== "") { el._h = ""; el.innerHTML = ""; }
+    return;
+  }
+  el.hidden = false;
+  const h = installing
+    ? `<button class="btn btn-ghost btn-sm" type="button" onclick="compOpenModal()"><span class="spinner"></span> Instalando ${esc(compName(inst.id))}…</button>`
+    : `<button class="btn btn-ghost btn-sm" type="button" onclick="compOpenModal()">${IC.down} Instalar herramientas</button>`;
+  if (el._h !== h) { el._h = h; el.innerHTML = h; }
+}
+function compSyncSettings() {
+  const row = $("s_comprow");
+  if (row) { const h = compRowHtml(); if (row._h !== h) { row._h = h; row.innerHTML = h; } }
+  const sub = $("s_genre_sub");
+  if (sub) { const t = compGenreSub(); if (sub.textContent !== t) sub.textContent = t; }
+  const g = $("s_genre");
+  if (g && !compInstalado("genero") && g.checked) g.checked = false;
+}
+function compRenderPill() {
+  const inst = compInst(), show = inst.estado === "instalando" && !compModal;
+  const sig = show ? inst.id + "|" + compStepText(inst) : "";
+  if (sig === compPillSig) return;
+  compPillSig = sig;
+  let el = $("compn");
+  if (!show) { if (el) { el.classList.remove("show"); setTimeout(() => { if (!compPillSig && el.isConnected) el.remove(); }, 350); } return; }
+  if (!el) { el = document.createElement("div"); el.id = "compn"; el.className = "ytn"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); document.body.appendChild(el); }
+  el.innerHTML = `<span class="yt-ic"><span class="spinner"></span></span><div class="yt-b"><b>Instalando ${esc(compName(inst.id))}…</b><small>${esc(compStepText(inst))}</small><div class="bar comp-bar"><i style="width:100%"></i></div><div class="yt-act"><button class="btn btn-ghost btn-sm" type="button" onclick="compOpenModal()">Ver</button></div></div>`;
+  requestAnimationFrame(() => el.classList.add("show"));
+}
+function compSyncUi() {
+  renderCompEntry();
+  renderSteps();
+  compSyncSettings();
+  compRenderPill();
+  if (compModal) compRenderModal(true);
+  if (S) renderRun(true);
+  if (view === "work" && $("work-bar") && workFilter) { try { renderWorkBar(workRows()); } catch (e) {} }
+}
+async function compLoad() {
+  const r = await api("/api/componentes");
+  if (!r || !Array.isArray(r.componentes)) return null;
+  COMP = r;
+  const inst = compInst();
+  if (compLastSt === "instalando" && inst.estado === "listo") {
+    const doneId = inst.id || compLastId;
+    toast(`${compName(doneId)} instalado`);
+    if (compModal) compModal.justDone = doneId;
+    if (compPending && (compPending.id === doneId || compInstalado(compPending.id))) {
+      const fn = compPending.onDone; compPending = null;
+      if (compModal && compModal.mode === "ask") dlgEnd(true);
+      try { fn && fn(); } catch (e) { console.warn(e); }
+    }
+  } else if (compLastSt === "instalando" && inst.estado === "error") {
+    compPending = null;
+    if (!compModal) toast(inst.error || "No se pudo instalar", true);
+  }
+  compLastSt = inst.estado || ""; compLastId = inst.id || "";
+  compSyncUi();
+  clearTimeout(compTimer);
+  if (inst.estado === "instalando") compTimer = setTimeout(compLoad, 800);
+  return COMP;
+}
+function compAttachDlg(m) {
+  const tok = ++compDlgSeq;
+  m.tok = tok;
+  compModal = m; compDlgSig = "";
+  dlgOpen('<div id="comp-dlg"></div>', false, "").then(() => compOnClose(tok));
+  compRenderModal(false);
+  compRenderPill();
+}
+function compOnClose(tok) {
+  if (compModal && compModal.tok !== tok) return;
+  const m = compModal; compModal = null; compDlgSig = "";
+  if (compInst().estado !== "instalando" || (m && !m.keepBg)) compPending = null;
+  compRenderPill();
+}
+async function compOpenModal() {
+  if (!COMP) { await compLoad(); if (!COMP) return toast("No se pudo consultar los componentes", true); }
+  const sel = new Set();
+  if (!compInstalado("analisis")) sel.add("analisis");
+  else if (!compInstalado("genero")) sel.add("genero");
+  compAttachDlg({mode: "list", sel, askId: "", keepBg: false, justDone: ""});
+  compLoad();
+}
+async function compPrompt(id, onDone, {keepBg = false} = {}) {
+  if (!COMP) await compLoad();
+  if (compInstalado(id)) { onDone && onDone(); return true; }
+  const inst = compInst();
+  if (inst.estado === "instalando") {
+    if (inst.id === id || (inst.id === "genero" && id === "analisis")) {
+      compPending = {id, onDone, keepBg};
+      compOpenModal();
+      return false;
+    }
+    toast("Ya hay una instalación en curso", true);
+    compOpenModal();
+    return false;
+  }
+  compAttachDlg({mode: "ask", sel: new Set([id]), askId: id, onDone, keepBg, justDone: ""});
+  return false;
+}
+function compToggleChk(id, checked) {
+  if (!compModal) return;
+  if (checked) {
+    compModal.sel.add(id);
+    if (id === "genero" && !compInstalado("analisis")) compModal.sel.add("analisis");
+  } else {
+    compModal.sel.delete(id);
+    if (id === "analisis") compModal.sel.delete("genero");
+  }
+  compRenderModal(false);
+}
+function compTargetId(sel) {
+  if (sel.has("genero") && !compInstalado("genero")) return "genero";
+  if (sel.has("analisis") && !compInstalado("analisis")) return "analisis";
+  return "";
+}
+async function compStartInstall(id, btn) {
+  if (!id) return;
+  const r = await withLoading(btn, "Iniciando…", () => api("/api/componentes/instalar", {id}));
+  if (!r || !r.ok) return toast((r && r.error) || "No se pudo iniciar la instalación", true);
+  if (r.ya) {
+    await compLoad();
+    const fn = (compPending && compPending.onDone) || (compModal && compModal.mode === "ask" && compModal.onDone);
+    compPending = null;
+    if (compModal && compModal.mode === "ask") dlgEnd(true);
+    if (fn) try { fn(); } catch (e) { console.warn(e); }
+    return;
+  }
+  if (compModal && compModal.mode === "ask" && compModal.onDone) compPending = {id, onDone: compModal.onDone, keepBg: !!compModal.keepBg};
+  compLastSt = "instalando"; compLastId = id;
+  if (COMP) COMP.instalacion = {id, estado: "instalando", lineas: [], ultima: "", error: ""};
+  compSyncUi();
+  clearTimeout(compTimer);
+  compTimer = setTimeout(compLoad, 800);
+}
+function compLogHtml(inst) {
+  const lines = (inst && inst.lineas) || [];
+  return `<details class="comp-det"><summary>Ver detalle</summary><pre class="log" id="comp-log">${esc(lines.join("\n"))}</pre></details>`;
+}
+function compRenderModal(fromPoll) {
+  const root = $("comp-dlg");
+  if (!compModal || !root) return;
+  const inst = compInst(), installing = inst.estado === "instalando";
+  const sig = [compModal.mode, compModal.askId, inst.estado, inst.id, inst.error,
+    compList().map(c => c.id + (c.instalado ? "1" : "0")).join(","), [...compModal.sel].sort().join(",")].join("|");
+  if (fromPoll && sig === compDlgSig) {
+    const stEl = $("comp-step-txt");
+    if (stEl) stEl.textContent = compStepText(inst);
+    const logEl = $("comp-log");
+    if (logEl) {
+      const nearEnd = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 24;
+      logEl.textContent = (inst.lineas || []).join("\n");
+      if (nearEnd) logEl.scrollTop = logEl.scrollHeight;
+    }
+    return;
+  }
+  const openDet = !!root.querySelector(".comp-det[open]");
+  let html = "";
+  if (compModal.mode === "ask") {
+    const id = compModal.askId, c = compById(id) || {};
+    html = `<h2 id="dlg-title">Necesita ${esc(compName(id))}</h2>`;
+    if (installing) {
+      html += `<p>Instalando ${esc(compName(inst.id))}…</p>
+        <div class="comp-prog" aria-live="polite"><div class="comp-prog-line"><span class="spinner"></span><span id="comp-step-txt">${esc(compStepText(inst))}</span></div>
+          <div class="bar comp-bar" role="progressbar" aria-label="Instalando ${esc(compName(inst.id))}"><i style="width:100%"></i></div>${compLogHtml(inst)}</div>
+        <div class="modal-foot"><span></span><button type="button" class="btn btn-ghost btn-sm" id="comp-close" onclick="dlgEnd(false)">Seguir en segundo plano</button></div>`;
+    } else {
+      const mb = compTotalMb([id]), extraDep = id === "genero" && !compInstalado("analisis");
+      const errHere = inst.estado === "error" && inst.id === id;
+      html += `<p>Necesita ${esc(compName(id))} (${compFmtMb(mb)}${extraDep ? ", incluye Analizar canciones nuevas" : ""}). ¿Instalar?</p>
+        ${c.descripcion ? `<p class="comp-ask-desc">${esc(c.descripcion)}</p>` : ""}
+        ${errHere ? `<div class="banner bad comp-err" role="alert">${esc(inst.error || "No se pudo instalar")}</div>${(inst.lineas || []).length ? compLogHtml(inst) : ""}` : ""}
+        <div class="modal-foot"><button type="button" class="btn btn-ghost btn-sm" id="comp-close" onclick="dlgEnd(false)">Cancelar</button>
+          <button type="button" class="btn btn-primary btn-sm" id="comp-go" onclick="compStartInstall('${esc(id)}', this)">${errHere ? "Reintentar" : `Instalar (${compFmtMb(mb)})`}</button></div>`;
+    }
+  } else {
+    const target = compTargetId(compModal.sel), mb = compTotalMb([...compModal.sel]), faltan = compFaltan();
+    const rows = compList().map(c => {
+      const locked = c.instalado || installing;
+      const isThisInst = installing && (inst.id === c.id || (inst.id === "genero" && c.id === "analisis" && !c.instalado));
+      const checked = c.instalado || isThisInst || compModal.sel.has(c.id);
+      const meta = c.instalado ? `<span class="chip ok">${IC.check} Instalado</span>`
+        : isThisInst ? `<span class="chip info"><span class="spinner"></span> Instalando…</span>`
+        : `<span class="comp-sz">${compFmtMb(c.tamano_mb)}</span>`;
+      const dep = c.id === "genero" && !compInstalado("analisis") && compModal.sel.has("genero") ? `<div class="comp-dep">Incluye Analizar canciones nuevas</div>` : "";
+      return `<label class="comp-item${locked ? " is-locked" : ""}"><input type="checkbox" ${checked ? "checked" : ""} ${locked ? "disabled" : ""} onchange="compToggleChk('${esc(c.id)}', this.checked)">
+        <div class="comp-info"><div class="comp-name">${esc(c.nombre)}</div><div class="comp-desc">${esc(c.descripcion)}</div>${dep}</div>
+        <div class="comp-meta">${meta}</div></label>`;
+    }).join("");
+    const prog = installing ? `<div class="comp-prog" aria-live="polite"><div class="comp-prog-line"><span class="spinner"></span><span id="comp-step-txt">${esc(compStepText(inst))}</span></div>
+        <div class="bar comp-bar" role="progressbar" aria-label="Instalando ${esc(compName(inst.id))}"><i style="width:100%"></i></div>${compLogHtml(inst)}</div>`
+      : inst.estado === "error" ? `<div class="banner bad comp-err" role="alert">${esc(inst.error || "No se pudo instalar")}</div>${(inst.lineas || []).length ? compLogHtml(inst) : ""}` : "";
+    const foot = installing ? `<span></span><button type="button" class="btn btn-ghost btn-sm" id="comp-close" onclick="dlgEnd(false)">Seguir en segundo plano</button>`
+      : faltan.length ? `<button type="button" class="btn btn-ghost btn-sm" id="comp-close" onclick="dlgEnd(false)">Cerrar</button>
+          <button type="button" class="btn btn-primary btn-sm" id="comp-go" ${target ? "" : "disabled"} onclick="compStartInstall('${esc(target)}', this)">${inst.estado === "error" && target === inst.id ? "Reintentar" : target ? `Instalar (${compFmtMb(mb)})` : "Instalar"}</button>`
+      : `<span></span><button type="button" class="btn btn-primary btn-sm" id="comp-close" onclick="dlgEnd(true)">Cerrar</button>`;
+    html = `<h2 id="dlg-title">Componentes</h2>
+      <p>Herramientas opcionales para analizar canciones nuevas. La biblioteca, Sharing y exportar funcionan sin ellas.</p>
+      <div class="comp-list">${rows}</div>${prog}<div class="modal-foot">${foot}</div>`;
+  }
+  root.innerHTML = html;
+  if (openDet) { const d = root.querySelector(".comp-det"); if (d) d.open = true; }
+  compDlgSig = sig;
+  if (!fromPoll) {
+    const go = $("comp-go");
+    const f = go && !go.disabled ? go : $("comp-close");
+    if (f) f.focus();
+  }
+}
+function compToggleSettingsGenre(el) {
+  if (el.checked && !compInstalado("genero")) {
+    el.checked = false;
+    compPrompt("genero", async () => {
+      if ($("s_genre")) { $("s_genre").checked = true; compSyncSettings(); }
+      const an = ((S && S.config && S.config.analyzer) || {});
+      if (an.genero === false) await api("/api/config", {config: {analyzer: {...an, genero: true}}});
+      refresh();
+    }, {keepBg: true});
+  }
+}
+
 // pasos del flujo principal (se recuerdan)
 const STEP_DEFS = [["analisis", "Análisis"], ["cues", "Hot cues"],
   ["genero", "Catalogar por género"], ["exportar", "Exportar a"]];   // limpiar nombre y tags: siempre
@@ -1803,16 +2157,30 @@ async function setTarget(v) {
 const EXP_NAMES = {virtualdj: "VirtualDJ", rekordbox: "rekordbox", ninguno: "…"};
 const expTarget = () => { const t = ((S && S.config && S.config.export) || {}).target; return t === "rekordbox" || t === "ninguno" ? t : "virtualdj"; };
 function djOff() { const d = S && S.dj; return d && d.estado === "detectado" ? "" : d && d.estado === "no_encontrado" ? "No encuentro el archivo. Elígelo de nuevo" : "Primero elige dónde está tu VirtualDJ o rekordbox"; }
+const stepNeeds = k => (k === "analisis" || k === "cues") ? "analisis" : "";
+const runStepOn = k => !!RUNSTEPS[k] && (!stepNeeds(k) || compInstalado(stepNeeds(k)));
+const effectiveRunSteps = () => Object.fromEntries([...STEP_DEFS.map(([k]) => [k, runStepOn(k)]), ["nombre", true]]);
+function stepToggle(el, k) {
+  const req = stepNeeds(k);
+  if (el.checked && req && !compInstalado(req)) {
+    el.checked = false;
+    compPrompt(req, () => { RUNSTEPS[k] = true; localStorage.setItem("djhub.steps", JSON.stringify(RUNSTEPS)); renderSteps(); }, {keepBg: true});
+    return;
+  }
+  RUNSTEPS[k] = el.checked; localStorage.setItem("djhub.steps", JSON.stringify(RUNSTEPS));
+  stepHint(); if (k === "genero") renderDest();
+}
 function renderSteps() {
   const off = djOff(); djWhy();
+  const tips = {analisis: "BPM, energía, key y subgénero", genero: "Apagado: van a 'Sin clasificar' o a la carpeta que elijas", cues: "Apagado: no se marcan hot cues",
+    exportar: "Apagado: no se escribe en ningún programa DJ"};
   $("steps").innerHTML = STEP_DEFS.map(([k, l]) => k === "exportar" && off ? `<span class="tgl-wrap"><label class="tgl is-off" title="${esc(off)}" onclick="if(event.target.tagName!=='INPUT'){event.preventDefault();djGo()}"><input type="checkbox" aria-disabled="true" aria-describedby="dj-why" onclick="event.preventDefault();djGo()"><span class="sw"></span>${IC.alert} ${expTarget() === "ninguno" ? "Exportar a…" : l + " " + EXP_NAMES[expTarget()]}</label></span>`
-    : `<span class="tgl-wrap">${tgl(`<input type="checkbox" ${RUNSTEPS[k] ? "checked" : ""} onchange="RUNSTEPS['${k}']=this.checked;localStorage.setItem('djhub.steps',JSON.stringify(RUNSTEPS));stepHint();if('${k}'==='genero')renderDest()">`, l,
-    {analisis: "BPM, energía, key y subgénero", genero: "Apagado: van a 'Sin clasificar' o a la carpeta que elijas", cues: "Apagado: no se marcan hot cues",
-     exportar: "Apagado: no se escribe en ningún programa DJ"}[k])}${k === "exportar" ? targetSelect() : ""}</span>`).join("");
+    : `<span class="tgl-wrap">${tgl(`<input type="checkbox" ${runStepOn(k) ? "checked" : ""} onchange="stepToggle(this, '${k}')">`, l,
+      stepNeeds(k) && !compInstalado(stepNeeds(k)) ? `Requiere instalar ${compName(stepNeeds(k))} (${compFmtMb(compTotalMb([stepNeeds(k)]))})` : tips[k])}${k === "exportar" ? targetSelect() : ""}</span>`).join("");
   stepHint();
 }
 function stepHint() {
-  const off = STEP_DEFS.filter(([k]) => !RUNSTEPS[k]).map(([, l]) => l.toLowerCase());
+  const off = STEP_DEFS.filter(([k]) => !runStepOn(k)).map(([, l]) => l.toLowerCase());
   $("steps").title = off.length ? "Sin: " + off.join(", ") : "Proceso completo";
 }
 renderSteps();
@@ -1889,17 +2257,17 @@ async function destChanged(el) {
 let MISS = null, missSel = new Set();
 // lo que no se pudo buscar o bajar de YouTube (no respondía, p. ej. con la VPN) espera en la Cola (Reintentar fallidas); Faltantes es lo último
 async function ytRetry(btn) {
-  const r = await withLoading(btn, "Reintentando…", () => api("/api/youtube/reintentar", {steps: RUNSTEPS}));
+  const r = await withLoading(btn, "Reintentando…", () => api("/api/youtube/reintentar", {steps: effectiveRunSteps()}));
   if (!r.ok) return toast(r.error, true);
   await refresh();
 }
 async function vpnRetry(btn) {
-  const r = await withLoading(btn, "Reintentando…", () => api("/api/vpn/reintentar", {steps: RUNSTEPS}));
+  const r = await withLoading(btn, "Reintentando…", () => api("/api/vpn/reintentar", {steps: effectiveRunSteps()}));
   if (!r.ok) return toast(r.error, true);
   await refresh();
 }
 async function vpnYoutube() {
-  const r = await api("/api/vpn/youtube", {steps: RUNSTEPS});
+  const r = await api("/api/vpn/youtube", {steps: effectiveRunSteps()});
   if (!r.ok) return toast(r.error, true);
   await refresh();
 }
@@ -2016,7 +2384,7 @@ async function missPick(id, yt) {
   loadMissing();
 }
 async function missDo(action, ids, btn) {
-  const r = await withLoading(btn, action === "search" ? "Buscando…" : "Enviando…", () => api("/api/missing/" + action, {ids, steps: RUNSTEPS}));
+  const r = await withLoading(btn, action === "search" ? "Buscando…" : "Enviando…", () => api("/api/missing/" + action, {ids, steps: effectiveRunSteps()}));
   if (!r.ok) return toast(r.error, true);
   toast(r.position ? "Agregado a la cola" : action === "search" ? "Buscando en YouTube… (puedes seguir usando la app)" : "Descargando… se organizan al terminar");
   missSel.clear(); refresh(); setTimeout(loadMissing, 800);
@@ -2108,14 +2476,19 @@ async function eqDo(action, btn) {
   setTimeout(() => { delete eqBusy[key]; loadEquiv(); refresh(); }, 240);
 }
 const libState = {loading: false, at: null, error: ""};
-let libPromise = null;
-function fetchLibrary() {
-  if (libPromise) return libPromise;
+let libPromise = null, libNext = null;
+// force: si ya hay una lectura en curso, empieza otra al terminar (la en curso pudo empezar antes de un cambio)
+function fetchLibrary(force) {
+  if (libPromise) return !force ? libPromise : (libNext = libNext || libPromise.then(() => { libNext = null; return fetchLibrary(); }));
   libState.loading = true; libState.error = ""; renderLibStatus();
+  const t0 = Date.now();
   libPromise = (async () => {
-    const d = await api("/api/library");
+    const [d, ls] = await Promise.all([api("/api/library"), api("/api/listas")]);
     if (d.ok === false) libState.error = d.error || "Configura DJ hub primero";
-    else { LIB = d; libState.at = new Date(); }
+    else {
+      LIB = d; libState.at = new Date(); libState.since = t0;
+      if (ls && ls.listas) listasPoner(ls);
+    }
     return libState.error ? {error: libState.error} : {};
   })().finally(() => { libState.loading = false; libPromise = null; renderLibStatus(); });
   return libPromise;
@@ -2173,7 +2546,8 @@ function retryLib() { return view === "work" ? loadWork(true) : loadLibrary(true
 const libStale = () => !LIB || !libState.at || Date.now() - libState.at > 60000;
 const libLoadingHtml = '<div class="lib-loading" role="status"><span>Cargando tu biblioteca</span><div class="ll-ring" aria-hidden="true"><div class="ll-eq"><i></i><i></i><i></i><i></i><i></i></div></div></div>';
 const libErrorHtml = e => `<div class="empty-state"><div class="status-line err">No se pudo actualizar: ${esc(e)}</div><div style="margin-top:12px"><button class="btn btn-ghost btn-sm" onclick="retryLib()">Reintentar</button></div></div>`;
-const libSig = () => LIB.folders.join("|") + "#" + [...new Set(LIB.tracks.map(genreFamily).filter(Boolean))].sort().join("|");
+const libSig = () => LIB.folders.join("|") + "#" + [...new Set(LIB.tracks.map(genreFamily).filter(Boolean))].sort().join("|")
+  + "#" + (LISTAS ? LISTAS.listas.map(l => `${l.id}:${l.nombre}:${l.total}`).join("|") : "") + "#" + (LF.lista || "");
 let libShownSig = "";
 async function loadLibrary(force) {
   const el = $("view-lib");
@@ -2185,11 +2559,14 @@ async function loadLibrary(force) {
   if ($("lib-table") && libShownSig === libSig()) renderLibTable(); else renderLibrary();
 }
 const FILTERS = {sin_bpm: t => !t.analyzed || !t.camelot, sin_cues: t => !t.cues,
-  sin_analizar: t => !t.analyzed, sin_tonalidad: t => !t.camelot, key_dudosa: t => t.key_doubt, nombre_sucio: t => !t.name_ok, genero_distinto: t => t.analyzed && !t.genre_ok, fuera_de_vdj: t => t.in_vdj === false,
+  sin_analizar: t => !t.analyzed, sin_tonalidad: t => !t.camelot, key_dudosa: t => t.key_doubt, nombre_sucio: t => !t.name_ok, genero_distinto: t => t.analyzed && !!t.suggested && !t.genre_ok, fuera_de_vdj: t => t.in_vdj === false,
   fuera_de_rb: t => t.in_rb === false, sin_exportar: t => !t.in_vdj && !t.in_rb && !t.in_rb_xml};
 const LF = Object.assign({sort: "artist", dir: 1, bpmMin: "", bpmMax: "", eMin: "", eMax: "", genre: "", limit: 300},
   JSON.parse(localStorage.getItem("djhub.lib") || "{}"));
 libFolder = LF.folder || ""; libQuery = LF.query || ""; libFilter = "";
+let LISTAS = null;   // {listas, carpetas, subgeneros} de /api/listas
+let libOrdenCol = false;   // con una lista abierta: false = en el orden de la lista, true = por la columna elegida
+const rutaKey = p => String(p).replace(/[\\]/g, "/").toLowerCase();
 function saveLF() { localStorage.setItem("djhub.lib", JSON.stringify({...LF, folder: libFolder, query: libQuery, filter: libFilter, limit: 300})); }
 const splitName = n => n.includes(" - ") ? [n.slice(0, n.indexOf(" - ")), n.slice(n.indexOf(" - ") + 3)] : ["", n];
 const genreFamily = t => (t.genre || "").split(" / ")[0];
@@ -2209,11 +2586,13 @@ function libRows() {
   const words = libQuery.toLowerCase().split(/\s+/).filter(Boolean);
   const num = v => v === "" ? null : +v;
   const [bmin, bmax, emin, emax] = [num(LF.bpmMin), num(LF.bpmMax), num(LF.eMin), num(LF.eMax)];
+  const act = listaActiva(), enLista = act ? new Set(act.rutas) : null;
   const rows = LIB.tracks.filter(t => {
     if (libFilter && !FILTERS[libFilter](t)) return false;
     if (libFolder && t.folder !== libFolder) return false;
     if (LF.genre && (genreFamily(t) || NOGENRE) !== LF.genre) return false;
     if (LF.tag && !(t.tags || []).includes(LF.tag)) return false;
+    if (enLista && !enLista.has(t.path)) return false;
     if (bmin !== null && !(t.bpm >= bmin)) return false;
     if (bmax !== null && !(t.bpm <= bmax)) return false;
     if (emin !== null && !(t.energy >= emin)) return false;
@@ -2224,6 +2603,10 @@ function libRows() {
     }
     return true;
   });
+  if (act && !libOrdenCol) {
+    const pos = new Map(act.rutas.map((p, i) => [rutaKey(p), i]));
+    return rows.sort((a, b) => (pos.get(rutaKey(a.path)) ?? 0) - (pos.get(rutaKey(b.path)) ?? 0));
+  }
   const key = SORTS[LF.sort] || SORTS.artist;
   return rows.sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * LF.dir || a.name.localeCompare(b.name); });
 }
@@ -2253,6 +2636,7 @@ function renderLibrary() {
           <input class="field" id="libq" placeholder="Buscar artista, título, carpeta o género… " value="${esc(libQuery)}" autocomplete="off"
             oninput="libQuery=this.value;libChanged()" ></label>
         <select class="field lf-sel" aria-label="Carpeta" onchange="libFolder=this.value;libChanged();libChips()">${opt("", libFolder, "Todas las carpetas")}${LIB.folders.map(f => opt(f, libFolder)).join("")}</select>
+        ${listaSelectHtml()}
         <select class="field lf-sel" aria-label="Género" onchange="LF.genre=this.value;libChanged();libChips()">${opt("", LF.genre, "Todos los géneros")}${genres.map(g => opt(g, LF.genre)).join("")}</select>
         ${tags.length ? `<select class="field lf-sel" aria-label="Tags" onchange="LF.tag=this.value;libChanged();libChips()">${opt("", LF.tag || "", "Todos los tags")}${tags.map(x => opt(x, LF.tag || "", "#" + x)).join("")}</select>` : ""}
         <button class="btn btn-ghost btn-sm" id="lib-more-btn" aria-expanded="${libMoreOpen}" aria-controls="lib-more" onclick="libToggleMore()">${IC.sliders} Más filtros <span class="lib-badge" id="lib-more-n" hidden></span></button>
@@ -2340,6 +2724,7 @@ async function libExport(target) {
   if (!paths.length) return toast("No hay canciones para exportar", true);
   const tg = target || expTarget();
   const r = await withLoading($("lib-exp-sel"), "Enviando…", () => api("/api/library/process", {paths, steps: ["exportar"], target: tg}));
+  if (r.falta) return compPrompt(r.falta, () => libExport(target));
   if (!r.ok) return toast(r.error, true);
   toast(r.position ? `Exportación en cola (posición ${r.position})` : `Exportando ${paths.length} a ${EXP_NAMES[tg]}…`); libSel.clear(); renderLibTable(); refresh();
 }
@@ -2407,8 +2792,8 @@ function applyStepsFor(filter) {
   document.querySelectorAll(".stp").forEach(x => x.checked = on.includes(x.value));
 }
 function genreCounts() {
-  const m = {};
-  LIB.tracks.forEach(t => { const g = genreFamily(t) || NOGENRE; m[g] = (m[g] || 0) + 1; });
+  const m = {}, act = listaActiva(), enLista = act ? new Set(act.rutas) : null;
+  LIB.tracks.filter(t => !enLista || enLista.has(t.path)).forEach(t => { const g = genreFamily(t) || NOGENRE; m[g] = (m[g] || 0) + 1; });
   const all = Object.entries(m).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const top = all.slice(0, 10), rest = all.slice(10).reduce((n, [, c]) => n + c, 0);
   if (rest) top.push(["Otros", rest, true]);
@@ -2463,7 +2848,14 @@ function libChanged() { LF.limit = 300; libSel.clear(); saveLF(); renderLibTable
 function clearLibFilters() {
   Object.assign(LF, {bpmMin: "", bpmMax: "", eMin: "", eMax: "", genre: "", tag: ""}); libFolder = ""; libQuery = ""; libFilter = ""; libSel.clear(); saveLF(); renderLibrary();
 }
-function sortBy(k) { if (LF.sort === k) LF.dir = -LF.dir; else { LF.sort = k; LF.dir = ["bpm", "energy", "cues"].includes(k) ? -1 : 1; } saveLF(); renderLibTable(); }
+function sortBy(k) {
+  const d0 = ["bpm", "energy", "cues"].includes(k) ? -1 : 1;
+  if (listaActiva() && !libOrdenCol) { libOrdenCol = true; LF.sort = k; LF.dir = d0; }    // 1.er clic: ordena por la columna
+  else if (LF.sort !== k) { LF.sort = k; LF.dir = d0; }
+  else if (listaActiva() && LF.dir !== d0) libOrdenCol = false;                            // 3.er clic: vuelve al orden de la lista
+  else LF.dir = -LF.dir;
+  saveLF(); renderLibTable();
+}
 function rbNoteClose(n) { try { localStorage.setItem("djhub.rbnote.dismissed", n); } catch (e) {} renderLibRbNote(); }
 function renderLibRbNote() {
   const el = $("lib-rbnote"); if (!el) return;
@@ -2493,7 +2885,7 @@ function renderLibTable() {
   libChips(); renderGenreChart();
   const cols = libCols();
   const th = c => `<th class="sortable mv" data-k="${c.k}" draggable="true" ondragstart="colDragStart(event)" ondragover="colDragOver(event)" ondragleave="colDragLeave(event)" ondrop="colDrop(event)" ondragend="colDragEnd()"
-    onclick="if(!window._colDragged)sortBy('${c.sort}')" title="${esc(c.title || "Ordenar por " + c.label.toLowerCase())} · arrastra para mover"><span class="grip">${IC.grip}</span>${c.label}${LF.sort === c.sort ? (LF.dir > 0 ? " ▲" : " ▼") : ""}</th>`;
+    onclick="if(!window._colDragged)sortBy('${c.sort}')" title="${esc(c.title || "Ordenar por " + c.label.toLowerCase())} · arrastra para mover"><span class="grip">${IC.grip}</span>${c.label}${LF.sort === c.sort && !(listaActiva() && !libOrdenCol) ? (LF.dir > 0 ? " ▲" : " ▼") : ""}</th>`;
   const allSel = rows.length && rows.every(t => libSel.has(t.path));
   $("lib-table").innerHTML = `<table class="lib-table"><thead><tr><th class="fx"><input type="checkbox" ${allSel ? "checked" : ""} onchange="libSelectAll(this.checked)" title="Seleccionar todas las que coinciden con los filtros"></th><th class="fx"></th>
     ${cols.map(th).join("")}<th class="fx"></th></tr></thead><tbody>
@@ -2502,7 +2894,7 @@ function renderLibTable() {
       ${cols.map(c => `<td${c.td ? ` class="${c.td}"` : ""}${c.tip ? ` title="${esc(c.tip(t, a, ti))}"` : ""}>${c.cell(t, a, ti)}</td>`).join("")}
       <td class="ed"><button class="edit" data-p="${esc(t.path)}" onclick="openEditor(this.dataset.p)" title="Editar a mano (o doble clic en la fila)" aria-label="Editar">${IC.edit}</button><button class="edit del" data-p="${esc(t.path)}" onclick="libTrashOne(this.dataset.p)" title="Mover a la papelera (puedes deshacer)" aria-label="Mover a la papelera">${IC.trash}</button></td></tr>`; }).join("")}
     </tbody></table>${rows.length > shown.length ? `<div class="empty"><button class="btn btn-ghost btn-sm" onclick="LF.limit+=300;renderLibTable()">Mostrar más (${rows.length - shown.length} restantes)</button></div>` :
-      rows.length ? "" : '<div class="empty">Nada coincide con los filtros.</div>'}`;
+      rows.length ? "" : `<div class="empty">${listaActiva() && !listaActiva().total ? "Esta lista no tiene canciones" : "Nada coincide con los filtros."}</div>`}`;
 }
 document.addEventListener("keydown", e => {
   if (e.key === "/" && (view === "lib" || view === "work") && !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) { e.preventDefault(); $(view === "lib" ? "libq" : "workq")?.focus(); }
@@ -2618,7 +3010,7 @@ async function dismissSug(paths) {
   const r = await api("/api/library/dismiss", {paths});
   if (!r.ok) return toast(r.error, true);
   LIB.tracks.forEach(t => { if (paths.includes(t.path)) { t.suggested = ""; t.genre_ok = true; } });
-  LIB.counts.genero_distinto = LIB.tracks.filter(t => t.analyzed && !t.genre_ok).length;
+  LIB.counts.genero_distinto = LIB.tracks.filter(FILTERS.genero_distinto).length;
   toast(paths.length > 1 ? `${paths.length} recomendaciones descartadas` : "Recomendación descartada");
   renderLibTable();
 }
@@ -2646,14 +3038,17 @@ const WORK_TASKS = [
 FILTERS.todas = () => true;
 FILTERS.repetidas = t => !!t.dup;
 let workFilter = "", workSel = new Set(), workLimit = 200, workQuery = "", workFolder = "", workPending = new Set();
+const workGone = new Map();   // filas quitadas al instante (ruta -> cuándo terminó el cambio; Infinity = en curso)
 let workSteps = new Set();
 const KIND_LABEL = {descarga: "Descarga", reintento: "Reintento", reintentar: "Reintento", biblioteca: "Procesamiento", faltantes: "Faltantes", equivalentes: "Equivalentes", nuevas: "Nuevas", sharing: "Sharing", otro: "Otro"};
 async function loadWork(force) {
   renderWork();
   if (!force && !libStale()) return;
-  const r = await fetchLibrary();
+  const r = await fetchLibrary(force);
   if (r.error) { if (!LIB && $("work-box")) $("work-box").innerHTML = libErrorHtml(r.error); return; }
-  workPending.clear();
+  // lo que sigue en cola o en proceso conserva su «En cola»; lo ya resuelto deja de ocultarse
+  if (!((S && S.queue) || []).some(q => ["biblioteca", "nuevas"].includes(q.kind) && ["procesando", "en cola"].includes(q.status))) workPending.clear();
+  for (const [p, at] of workGone) if (at < libState.since) workGone.delete(p);
   renderWork();
 }
 const workTasks = () => WORK_TASKS;
@@ -2663,6 +3058,7 @@ function workRows() {
   if (!LIB || !FILTERS[workFilter]) return [];
   const words = workQuery.toLowerCase().split(/\s+/).filter(Boolean);
   return LIB.tracks.filter(FILTERS[workFilter]).filter(t => {
+    if (workGone.has(t.path)) return false;
     if (workFolder && t.folder !== workFolder) return false;
     const h = `${t.name} ${t.folder} ${t.suggested} ${t.genre} ${(t.tags || []).join(" ")}`.toLowerCase();
     return words.every(w => h.includes(w));
@@ -2698,8 +3094,11 @@ function dupAfterDelete(r, paths) {
 }
 async function dupTrashOne(btn) {
   const p = btn.dataset.p;
-  const r = await withLoading(btn, "…", () => api("/api/library/delete", {paths: [p]}));
-  workSel.delete(p); dupAfterDelete(r, [p]); loadWork(true);
+  workLeave([p]); workSel.delete(p);
+  const r = await api("/api/library/delete", {paths: [p]});
+  const ok = dupAfterDelete(r, [p]);
+  if (!ok || !r.deleted) { workBack([p], ok && !(r.errors && r.errors.length) ? "No se pudo mover a la papelera" : ""); return; }
+  workGone.set(p, Date.now()); loadWork(true);
 }
 async function dupDeleteSel(btn) {
   const paths = [...workSel]; if (!paths.length) return;
@@ -2761,7 +3160,8 @@ function renderWorkNuevas() {
   setHtml(box, html);
 }
 async function processNuevas(btn) {
-  const r = await withLoading(btn, "Enviando…", () => api("/api/run", {source: "", steps: RUNSTEPS, dest: ""}));
+  const r = await withLoading(btn, "Enviando…", () => api("/api/run", {source: "", steps: effectiveRunSteps(), dest: ""}));
+  if (r.falta) return compPrompt(r.falta, () => processNuevas(btn));
   if (!r.ok) return toast(r.error, true);
   toast(r.position ? `En cola (posición ${r.position})` : "Procesando…"); refresh();
 }
@@ -2838,14 +3238,20 @@ function renderWorkBar(rows) {
         <button class="btn btn-primary" id="work-go" onclick="workProcess(this)" ${target ? "" : "disabled"} title="Mueve cada una a la carpeta que sugiere DJ hub">${IC.check} ${n ? `Mover ${n} a la sugerida` : "Mover todas a la sugerida"}</button></div>`;
     return;
   }
-  const off = djOff(), chip = ([k, l]) => k === "exportar" && off
+  const off = djOff(), faltaAn = !compInstalado("analisis"), chip = ([k, l]) => k === "exportar" && off
     ? `<button class="stepchip is-off" onclick="djGo()" title="${esc(off)}"${offAttrs(1)}>${IC.alert}${esc(l)}</button>`
-    : `<button class="stepchip ${workSteps.has(k) ? "on" : ""}" onclick="toggleWorkStep('${k}')" aria-pressed="${workSteps.has(k)}">${IC.check}${esc(l)}</button>`;
+    : `<button class="stepchip ${workSteps.has(k) ? "on" : ""}" onclick="toggleWorkStep('${k}')" aria-pressed="${workSteps.has(k)}"${(k === "analisis" || k === "cues") && faltaAn ? ` title="${esc(`Requiere instalar ${compName("analisis")} (${compFmtMb(compTotalMb(["analisis"]))})`)}"` : ""}>${IC.check}${esc(l)}</button>`;
   bar.innerHTML = `<div class="ab-steps"><span class="ab-lbl">Pasos</span>${LIB_STEPS.map(chip).join("")}${workSteps.has("exportar") && !off ? targetSelect() : ""}</div>
     <div class="ab-go">${n ? `<button class="btn btn-ghost btn-sm" onclick="workSel.clear();renderWorkTable()">Quitar selección</button>` : ""}
       <button class="btn btn-primary" id="work-go" onclick="workProcess(this)" ${target && [...workSteps].some(k => k !== "exportar" || !off) ? "" : "disabled"}>${IC.play} ${n ? `Procesar ${n} seleccionada${n === 1 ? "" : "s"}` : "Procesar todas"}</button></div>`;
 }
-function toggleWorkStep(k) { workSteps.has(k) ? workSteps.delete(k) : workSteps.add(k); renderWorkBar(workRows()); }
+function toggleWorkStep(k) {
+  if (!workSteps.has(k) && (k === "analisis" || k === "cues") && !compInstalado("analisis")) {
+    compPrompt("analisis", () => { workSteps.add(k); renderWorkBar(workRows()); }, {keepBg: true});
+    return;
+  }
+  workSteps.has(k) ? workSteps.delete(k) : workSteps.add(k); renderWorkBar(workRows());
+}
 function workToggle(el) { el.checked ? workSel.add(el.dataset.p) : workSel.delete(el.dataset.p); renderWorkTable(); }
 function workSelectAll(on) { workSel = on ? new Set(workRows().map(t => t.path)) : new Set(); renderWorkTable(); }
 const REPROC = [["nombre", "nombre y tags limpios", t => t.name_ok], ["analisis", "BPM, energía, key y subgénero", t => t.analyzed && t.camelot],
@@ -2872,6 +3278,7 @@ async function workProcess(btn) {
   if (!steps.length) return toast("Elige al menos un paso", true);
   let paths = workSel.size ? [...workSel] : workRows().map(t => t.path);
   if (!paths.length) return;
+  if ((steps.includes("analisis") || steps.includes("cues")) && !compInstalado("analisis")) return compPrompt("analisis", () => workProcess(btn));
   const byPath = new Map((LIB ? LIB.tracks : []).map(t => [t.path, t]));
   const tr = paths.map(p => byPath.get(p)).filter(Boolean), chosen = REPROC.filter(([k]) => steps.includes(k));
   const lines = chosen.map(([k, l, fn]) => [l, tr.filter(fn).length]).filter(x => x[1] > 0);
@@ -2883,6 +3290,7 @@ async function workProcess(btn) {
     if (ch === "missing") { paths = paths.filter(p => { const t = byPath.get(p); return !t || lacks(t); }); if (!paths.length) return; }
   }
   const r = await withLoading(btn, "Enviando…", () => api("/api/library/process", {paths, steps}));
+  if (r.falta) { renderWorkTable(); return compPrompt(r.falta, () => workProcess(btn)); }
   if (!r.ok) { renderWorkTable(); return toast(r.error, true); }
   paths.forEach(p => workPending.add(p)); workSel.clear();
   toast(r.position ? `En cola (posición ${r.position})` : `Procesando ${paths.length}…`); renderWorkTable(); refresh();
@@ -2915,18 +3323,49 @@ async function workDestChange(sel) {
   }
   workDest.set(p, v); renderWorkTable();
 }
+// Quita la fila al instante (con una salida corta) y pasa el foco a la siguiente, o a la anterior si era la última.
+function workLeave(paths) {
+  const set = new Set(paths), rows = [...document.querySelectorAll("#work-table .wrow")];
+  const first = rows.findIndex(r => set.has(r.dataset.p));
+  let next = null;
+  for (let i = first + 1; first >= 0 && i < rows.length && !next; i++) if (!set.has(rows[i].dataset.p)) next = rows[i].dataset.p;
+  for (let i = first - 1; first >= 0 && i >= 0 && !next; i--) if (!set.has(rows[i].dataset.p)) next = rows[i].dataset.p;
+  paths.forEach(p => workGone.set(p, Infinity));
+  rows.filter(r => set.has(r.dataset.p)).forEach(r => r.classList.add("leaving"));
+  const focus = () => {
+    const el = next && [...document.querySelectorAll("#work-table .wrow")].find(r => r.dataset.p === next);
+    const target = el ? el.querySelector(".wr-act button, .wr-name b") : $("workq");
+    if (target) target.focus({preventScroll: false});
+  };
+  focus();
+  const ms = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 150;   // = --dur-fast
+  setTimeout(() => { renderWorkTable(); focus(); }, ms);
+}
+function workBack(paths, error) {   // el servidor dijo que no: la fila vuelve
+  paths.forEach(p => workGone.delete(p));
+  renderWorkTable();
+  if (error) toast(error, true);
+}
 async function workMoveOne(btn) {
   const p = btn.dataset.p, t = LIB && LIB.tracks.find(x => x.path === p), sug = t ? (t.suggested || t.genre || "") : "";
-  const dest = workDest.get(p);
-  if (dest && dest !== sug) { workDest.delete(p); return workMoveTo([p], dest, null); }
-  const r = await withLoading(btn, "…", () => api("/api/library/process", {paths: [p], steps: ["genero"]}));
-  if (!r.ok) return toast(r.error, true);
-  workPending.add(p); toast("Moviendo a su carpeta…"); renderWorkTable(); refresh();
+  const name = workDest.get(p) || sug;
+  if (!name) return toast("Elige una carpeta", true);
+  if (t && name.toLowerCase() === t.folder.toLowerCase()) return workKeep(btn);   // eligió dejarla donde está
+  workLeave([p]);
+  const r = await api("/api/library/bulk", {paths: [p], changes: {folder: name}});
+  if (!r || !r.ok || !Object.keys(r.moved || {}).length) return workBack([p], (r && (r.error || (r.errors || [])[0])) || "No se pudo mover");
+  workDest.delete(p); workGone.set(p, Date.now());
+  offerUndo(`Movida a ${name}`, r.moved); loadWork(true);
 }
 async function workKeep(btn) {
-  await dismissSug([btn.dataset.p]);
-  if (LIB) LIB.counts.genero_distinto = LIB.tracks.filter(FILTERS.genero_distinto).length;
-  renderWorkNav(); renderWorkTable();
+  const p = btn.dataset.p;
+  workLeave([p]);
+  const r = await api("/api/library/dismiss", {paths: [p]});
+  if (!r || !r.ok) { workBack([p], (r && r.error) || "No se pudo guardar"); return loadWork(true); }
+  LIB.tracks.forEach(t => { if (t.path === p) { t.suggested = ""; t.genre_ok = true; } });
+  LIB.counts.genero_distinto = LIB.tracks.filter(FILTERS.genero_distinto).length;
+  workGone.delete(p); workDest.delete(p);
+  renderWorkNav();
 }
 // ------------------------------------------------------------------ carátulas
 const COV_OK = new Set(), COV_NO = new Set();
@@ -3397,7 +3836,7 @@ document.addEventListener("keydown", e => {
   const a = document.activeElement, typing = !!a && (["INPUT", "TEXTAREA", "SELECT"].includes(a.tagName) || a.isContentEditable);
   if (typing && SEARCH_IDS.includes(a.id) && (e.key === "Escape" || e.key === "Enter")) { e.preventDefault(); a.blur(); focusView(); return; }
   if ($("confirmcard").querySelector(".kbd-list") && $("confirm").classList.contains("open") && (e.key === "Enter" || e.key === "Escape")) { e.preventDefault(); closeConfirm(); return; }
-  if (e.key === "Escape") { if ($("confirm").classList.contains("open") && !window._reproc) closeConfirm(); return; }
+  if (e.key === "Escape") { if ($("confirm").classList.contains("open") && !window._reproc) { e.stopImmediatePropagation(); closeConfirm(); } return; }
   if (typing || e.altKey) return;
   const modal = ["confirm", "editor", "wizard", "shmodal"].some(i => $(i)?.classList.contains("open")) || $("drawer").classList.contains("open");
   const k = e.key.toLowerCase();
@@ -3498,6 +3937,8 @@ document.addEventListener("contextmenu", e => {
     {label: "Reproducir", ic: IC.play, off: !one, fn: () => openPlayer(p)},
     {label: n > 1 ? `Editar ${n} seleccionadas` : "Editar", ic: IC.edit, fn: () => { if (one) openEditor(p); else { libSel = new Set(paths); openBulk(); } }},
     {label: "Mover a…", ic: IC.folder, sub: [...folders.map(f => ({label: f, fn: () => ctxMove(paths, f)})), {label: "＋ Nueva carpeta…", fn: () => ctxMove(paths, "__nueva")}]},
+    ...(lib ? [{label: "Agregar a lista", ic: IC.list, sub: [...(LISTAS ? LISTAS.listas : []).map(l => ({label: l.nombre, fn: () => listaAgregar(paths, l)})), {label: "Nueva lista…", fn: () => listaDialog(null, paths)}]},
+      ...(listaActiva() ? [{label: "Sacar de la lista", ic: IC.x, fn: () => listaSacar(paths)}] : [])] : []),
     {label: "Abrir carpeta", ic: IC.folder, off: !one, fn: async () => { const r = await api("/api/open", {reveal: p}); if (r && r.ok === false) toast(r.error || "No se pudo abrir", true); }},
     {label: "Reprocesar", ic: IC.refresh, fn: () => ctxReprocess(paths)},
     "-",
@@ -3513,8 +3954,127 @@ async function ctxMove(paths, name) {
 }
 async function ctxReprocess(paths) {
   const r = await api("/api/library/process", {paths, steps: ["nombre", "analisis", "cues"]});
+  if (r.falta) return compPrompt(r.falta, () => ctxReprocess(paths));
   if (!r.ok) return toast(r.error, true);
   toast(r.position ? `En cola (posición ${r.position})` : `Reprocesando ${paths.length}…`); refresh();
+}
+
+// ------------------------------------------------------------------ listas (Biblioteca)
+const listaActiva = () => LISTAS && LF.lista ? LISTAS.listas.find(l => l.id === LF.lista) || null : null;
+const rutaNombre = p => p.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+function listasPoner(d) {
+  LISTAS = d;
+  if (LF.lista && !d.listas.some(l => l.id === LF.lista)) { LF.lista = ""; saveLF(); }   // la lista ya no existe
+}
+function listaSelectHtml() {
+  const ls = LISTAS ? LISTAS.listas : [], act = listaActiva();
+  const op = (v, label, sel) => `<option value="${esc(v)}" ${sel ? "selected" : ""}>${esc(label)}</option>`;
+  const sel = `<select class="field lf-sel${act ? " on" : ""}" id="lib-lista" aria-label="Lista" onchange="listaCambiar(this)">${op("", "Todas las canciones", !act)}${ls.map(l => op(l.id, `${l.nombre} · ${l.total}`, act && act.id === l.id)).join("")}<hr>${op("__nueva", "Nueva lista…")}</select>`;
+  return sel + (act ? `<button class="btn btn-ghost btn-sm" type="button" onclick="listaDialog(LF.lista)">${IC.edit} Editar lista</button>
+    <button class="btn btn-ghost btn-sm" type="button" aria-haspopup="menu" aria-label="Más opciones" title="Más opciones" onclick="listaMas(event)">⋯</button>` : "");
+}
+function listaCambiar(el) {
+  const v = el.value; el.value = LF.lista || "";
+  if (v === "__nueva") return listaDialog();
+  LF.lista = v; libOrdenCol = false; LF.limit = 300; libSel.clear(); saveLF(); renderLibrary(); $("lib-lista")?.focus();
+}
+function listaMas(ev) {
+  ev.stopPropagation();
+  const r = ev.currentTarget.getBoundingClientRect();
+  ctxShow(r.left, r.bottom + 6, [{label: "Borrar lista", ic: IC.trash, bad: true, fn: listaBorrar}]);
+}
+async function listaBorrar() {
+  const l = listaActiva(); if (!l) return;
+  if (!await askConfirm("La música no se toca.", {titulo: `¿Borrar la lista ${l.nombre}?`, ok: "Borrar", peligro: true})) return;
+  const r = await api("/api/listas/borrar", {id: l.id});
+  if (!r.ok) return toast(r.error || "No se pudo borrar", true);
+  LF.lista = ""; libSel.clear(); saveLF(); toast("Lista borrada"); loadLibrary(true);
+}
+async function listaAgregar(paths, l) {
+  const r = await api("/api/listas/agregar", {id: l.id, rutas: paths});
+  if (!r.ok) return toast(r.error || "No se pudo agregar", true);
+  toast(paths.length === 1 ? `Agregada a ${l.nombre}` : `${paths.length} agregadas a ${l.nombre}`);
+  libSel.clear(); loadLibrary(true);
+}
+async function listaSacar(paths) {
+  const l = listaActiva(); if (!l) return;
+  const r = await api("/api/listas/sacar", {id: l.id, rutas: paths});
+  if (!r.ok) return toast(r.error || "No se pudo sacar", true);
+  toast(paths.length === 1 ? `Sacada de ${l.nombre}` : `${paths.length} sacadas de ${l.nombre}`);
+  libSel.clear(); loadLibrary(true);
+}
+// diálogo Nueva / Editar lista. id = lista a editar; pre = rutas que se agregan a mano al crear
+async function listaDialog(id, pre) {
+  const d0 = await api("/api/listas"); if (d0 && d0.listas) listasPoner(d0);
+  const base = id ? LISTAS.listas.find(l => l.id === id) : null;
+  if (id && !base) return toast("La lista ya no existe", true);
+  const D = {carpetas: new Set(base ? base.carpetas : []), subgeneros: new Set(base ? base.subgeneros : []),
+    agregadas: base ? [...base.agregadas] : [...(pre || [])], sacadas: base ? [...base.sacadas] : []};
+  const falta = new Set(base ? base.no_encontradas : []);
+  const union = (lista, sel) => [...lista, ...(base ? sel.filter(n => !lista.some(o => o.nombre === n)).map(n => ({nombre: n, n: 0})) : [])];
+  const carp = union(LISTAS.carpetas, base ? base.carpetas : []), subs = union(LISTAS.subgeneros, base ? base.subgeneros : []);
+  const chk = (k, o) => `<label class="ls-chk"><input type="checkbox" data-k="${k}" value="${esc(o.nombre)}" ${D[k].has(o.nombre) ? "checked" : ""}><span class="ls-nm" title="${esc(o.nombre)}">${esc(o.nombre)}</span><span class="ls-n">${o.n}</span></label>`;
+  const man = (k, titulo) => D[k].length ? `<fieldset class="ls-sec"><legend>${titulo} (${D[k].length})</legend><ul class="ls-list">${D[k].map((p, i) =>
+    `<li class="ls-li"><span class="ls-nm" title="${esc(p)}">${esc(rutaNombre(p))}</span>${falta.has(p) ? `<span class="chip warn">${IC.alert} No encontrada</span>` : ""}<button type="button" class="ls-x" data-k="${k}" data-i="${i}" aria-label="Quitar ${esc(rutaNombre(p))}">${IC.x}</button></li>`).join("")}</ul></fieldset>` : "";
+  const n0 = base ? base.total : D.agregadas.length;
+  const prev = n => `<b>${n.toLocaleString("es")}</b> ${n === 1 ? "canción" : "canciones"}`;
+  dlgOpen(`<h2 id="dlg-title">${id ? "Editar lista" : "Nueva lista"}</h2>
+    <div class="ls-body">
+      <label class="ls-f" for="ls-nombre"><span>Nombre</span>
+        <input class="field" id="ls-nombre" type="text" maxlength="60" autocomplete="off" spellcheck="false" aria-describedby="ls-err" aria-invalid="false" value="${esc(base ? base.nombre : "")}"></label>
+      <div class="ls-err" id="ls-err"></div>
+      <fieldset class="ls-sec"><legend>Carpetas</legend><div class="ls-grid">${carp.map(o => chk("carpetas", o)).join("") || '<span class="ls-vacio">No hay carpetas</span>'}</div></fieldset>
+      <fieldset class="ls-sec"><legend>Subgéneros</legend>
+        ${subs.length > 12 ? `<input class="field ls-q" id="ls-subq" type="search" autocomplete="off" aria-label="Filtrar subgéneros" placeholder="Filtrar subgéneros">` : ""}
+        <div class="ls-grid ls-scroll" id="ls-subs">${subs.map(o => chk("subgeneros", o)).join("") || '<span class="ls-vacio">Todavía no hay subgéneros analizados</span>'}</div></fieldset>
+      <div id="ls-man">${man("agregadas", "Agregadas a mano")}${man("sacadas", "Sacadas")}</div>
+    </div>
+    <div class="ls-foot"><span class="ls-prev" id="ls-n" role="status" aria-atomic="true">${prev(n0)}</span>
+      <div class="ls-btns"><button class="btn btn-ghost btn-sm" id="dlg-cancel">Cancelar</button>
+        <button class="btn btn-primary btn-sm" id="dlg-ok">${id ? "Guardar" : "Crear lista"}</button></div></div>`, null, "ls-nombre");
+  const card = $("confirmcard"); card.style.width = "min(640px, calc(100vw - 32px))";
+  const err = m => { $("ls-err").innerHTML = m ? `${IC.alert} <span>${esc(m)}</span>` : ""; $("ls-nombre").setAttribute("aria-invalid", m ? "true" : "false"); if (m) $("ls-nombre").focus(); };
+  let tk = 0, tm = null;
+  const vista = () => {
+    clearTimeout(tm);
+    tm = setTimeout(async () => {
+      const my = ++tk;
+      const r = await api("/api/listas/vista", {carpetas: [...D.carpetas], subgeneros: [...D.subgeneros], agregadas: D.agregadas, sacadas: D.sacadas});
+      if (my === tk && r.ok && $("ls-n")) $("ls-n").innerHTML = prev(r.n);
+    }, 250);
+  };
+  const guardar = async () => {
+    const nombre = $("ls-nombre").value.trim();
+    if (!nombre) return err("Ponle un nombre");
+    const r = await withLoading($("dlg-ok"), "Guardando…", () => api("/api/listas/guardar",
+      {id: id || undefined, nombre, carpetas: [...D.carpetas], subgeneros: [...D.subgeneros], agregadas: D.agregadas, sacadas: D.sacadas}));
+    if (!r.ok) return err(r.error || "No se pudo guardar");
+    dlgEnd(r.lista);
+    LF.lista = r.lista.id; LF.limit = 300; libSel.clear(); saveLF();
+    toast(id ? "Lista guardada" : "Lista creada");
+    await loadLibrary(true); renderLibrary();
+  };
+  $("dlg-cancel").onclick = () => dlgEnd(null);
+  $("dlg-ok").onclick = guardar;
+  $("ls-nombre").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); guardar(); } };
+  $("ls-nombre").oninput = () => { if ($("ls-err").textContent) err(""); };
+  card.querySelector(".ls-body").onchange = e => {
+    const c = e.target.closest("input[type=checkbox]"); if (!c) return;
+    D[c.dataset.k][c.checked ? "add" : "delete"](c.value); vista();
+  };
+  if ($("ls-subq")) $("ls-subq").oninput = e => {
+    const q = e.target.value.trim().toLowerCase();
+    card.querySelectorAll("#ls-subs .ls-chk").forEach(l => { l.hidden = !!q && !l.textContent.toLowerCase().includes(q); });
+  };
+  $("ls-man").onclick = e => {
+    const b = e.target.closest(".ls-x"); if (!b) return;
+    const k = b.dataset.k, i = +b.dataset.i;
+    D[k].splice(i, 1);
+    $("ls-man").innerHTML = man("agregadas", "Agregadas a mano") + man("sacadas", "Sacadas");
+    vista();
+    const xs = [...card.querySelectorAll(`.ls-x[data-k="${k}"]`)];
+    (xs[i] || xs[i - 1] || $("ls-nombre")).focus();
+  };
 }
 
 // ------------------------------------------------------------------ aviso de Windows al terminar un trabajo
@@ -3604,8 +4164,12 @@ const upSkip = () => { try { return localStorage.getItem("djhub.upd.skip") || ""
 function upRowHtml() {
   const u = (S && S.update) || {};
   const sub = u.dev ? "Modo desarrollo: se actualiza con git" : u.downloading ? `Descargando… ${u.progress || 0}%` : u.ready ? "Lista para instalar" : u.available ? `Hay una versión nueva: ${esc(u.latest)}` : u.error ? esc(u.error) : u.checked ? "Al día" : "Sin comprobar";
+  // el flujo sigue aquí, sin salir de Ajustes: Descargar -> progreso -> Instalar y reiniciar
+  const act = u.dev || u.downloading ? "" : u.ready ? '<button class="btn btn-primary btn-sm" onclick="upAskInstall()">Instalar y reiniciar</button>'
+    : u.available ? '<button class="btn btn-primary btn-sm" onclick="upDownload(this)">Descargar</button>' : "";
+  const bar = !u.dev && u.downloading ? `<div class="up-bar" role="progressbar" aria-label="Descargando" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${u.progress || 0}"><i style="width:${u.progress || 0}%"></i></div>` : "";
   return `<div class="set-kv"><div class="kv-l"><b>DJ hub</b><small>${sub}</small></div><div class="set-yt"><span class="mono">${esc(u.current || "—")}</span></div>
-    <div class="inline"><button class="btn btn-ghost btn-sm" onclick="upCheck(this)">Buscar actualizaciones</button></div></div>`;
+    <div class="inline"><button class="btn btn-ghost btn-sm" onclick="upCheck(this)">Buscar actualizaciones</button>${act}</div>${bar}</div>`;
 }
 async function upCheck(btn) {
   const r = await withLoading(btn, "Buscando…", () => api("/api/update/check", {}));
@@ -3659,7 +4223,7 @@ function renderUpdate() {
 }
 
 // ------------------------------------------------------------------ ajustes
-function openDrawer() { if (!S || S.first_run) return; renderSettings(); $("drawer").classList.add("open"); $("scrim").classList.add("open"); }
+function openDrawer() { if (!S || S.first_run) return; renderSettings(); compLoad(); $("drawer").classList.add("open"); $("scrim").classList.add("open"); }
 function closeDrawer() { $("drawer").classList.remove("open"); $("scrim").classList.remove("open"); }
 $("gear").onclick = openDrawer; $("closeDrawer").onclick = closeDrawer;
 $("scrim").onclick = () => { if (!$("editor").classList.contains("open") && !$("confirm").classList.contains("open") && !$("shmodal").classList.contains("open")) closeDrawer(); };
@@ -3704,7 +4268,7 @@ function renderSettings() {
         <button class="btn btn-ghost btn-sm" onclick="renameGenre(this)">Guardar</button></div>`).join("") || '<p class="set-note">Aún no hay carpetas.</p>'}
     </div>
     <div class="set-card"><h4>Clasificación</h4>
-      <div class="switch"><div>Detectar género con el modelo<small>Usa la GPU si está disponible</small></div><input type="checkbox" id="s_genre" ${an.genero !== false ? "checked" : ""}></div>
+      <div class="switch"><div>Detectar género con el modelo<small id="s_genre_sub">${compGenreSub()}</small></div><input type="checkbox" id="s_genre" ${compInstalado("genero") && an.genero !== false ? "checked" : ""} onchange="compToggleSettingsGenre(this)"></div>
       <label class="row"><span>Confianza mínima para clasificar sola (más alto = más dudas a revisión)</span>
         <input type="range" id="s_conf" min="0.1" max="0.6" step="0.05" value="${g.min_score ?? 0.25}" style="width:100%;accent-color:var(--accent)"></label>
       <div class="switch"><div>Aprender de cómo organizas tu biblioteca<small>Compara con tus canciones ya ordenadas (en tu biblioteca acierta ~85%, contra ~58% de las reglas fijas)</small></div>
@@ -3737,6 +4301,7 @@ function renderSettings() {
       <p class="set-note">Crea un .zip con las canciones ya analizadas. Quien lo recibe no necesita DJ hub: descomprime y da doble clic al instalador de VirtualDJ o rekordbox.</p>
       <label class="row"><span>Qué compartir</span><select class="field" id="sh_sel">
         ${S.last_count ? `<option value="__ultima">Lo último que procesé (${S.last_count})</option>` : ""}
+        ${listaActiva() ? `<option value="__lista">Lista ${esc(listaActiva().nombre)} (${listaActiva().total})</option>` : ""}
         <option value="">Toda la biblioteca</option>${Object.keys(S.counts || {}).map(f => `<option>${esc(f)}</option>`).join("")}</select></label>
       <div class="switch"><div>Incluir las canciones<small>Desactívalo si tu amigo ya las tiene y usa DJ hub: solo va el análisis</small></div><input type="checkbox" id="sh_audio" checked></div>
       <div class="inline set-btns"><button class="btn btn-primary btn-sm" onclick="exportNow('paquete', this)">Crear paquete</button>
@@ -3748,6 +4313,7 @@ function renderSettings() {
     </div>`),
     sec("sys", "Equipo y registro", "Qué usa DJ hub de tu equipo y lo que ha hecho por dentro.", `
     <div class="set-card" id="s_uprow">${upRowHtml()}</div>
+    <div class="set-card" id="s_comprow">${compRowHtml()}</div>
     <div class="set-card"><div class="switch"><div>Avisar al terminar<small>Aviso de Windows cuando acaba una descarga o proceso largo y DJ hub no está al frente</small></div>
       <input type="checkbox" id="s_notify" ${c.notify_done !== false ? "checked" : ""}></div>
       <div class="inline" style="margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="showShortcuts()">Atajos (?)</button></div></div>
@@ -3782,7 +4348,8 @@ function djRbHtml(id, val, withField = true) {
   return `${withField ? `<label class="row"><span>Archivo XML para rekordbox</span><input class="field" id="${id}" value="${esc(val)}" placeholder="Vacío = la carpeta _config de tu biblioteca" onchange="djCheck('${id}')"></label>` : ""}
     <div class="dj-st" id="${id}_st" aria-live="polite"></div>
     <div class="dj-help"><b>Para verlo en rekordbox</b>
-      <ol><li>Abre rekordbox y ve a Preferencias.</li><li>En Avanzado, elige la pestaña rekordbox xml.</li><li>En Ruta del archivo importado, elige este archivo.</li></ol>
+      <ol><li>En Preferencias › Avanzado › Base de datos, busca <b>rekordbox xml</b> y elige este archivo.</li><li>En Preferencias › Vista › Diseño, marca <b>rekordbox xml</b> para que salga en la barra lateral.</li><li>En la barra lateral, abre <b>rekordbox xml › DJ hub</b>, clic derecho en una lista e impórtala.</li></ol>
+      <p>Si una canción ya está en tu colección de rekordbox, quítala de ahí antes de importarla. Si no, entra sin hot cues ni energía.</p>
       <div class="inline"><span class="tag" id="${id}_path"></span><button class="btn btn-ghost btn-sm" type="button" onclick="djCopy('${id}', this)">Copiar ruta</button></div></div>`;
 }
 async function djCheck(id) {
@@ -3818,7 +4385,7 @@ async function djCopy(id, btn) {
 }
 async function exportNow(tipo, btn) {
   const sel = $("sh_sel") ? $("sh_sel").value : "";
-  const body = tipo === "paquete" ? {tipo, carpeta: sel === "__ultima" ? "" : sel, ultima: sel === "__ultima", audio: $("sh_audio").checked} : {tipo};
+  const body = tipo === "paquete" ? {tipo, carpeta: sel.startsWith("__") ? "" : sel, ultima: sel === "__ultima", lista: sel === "__lista" && listaActiva() ? listaActiva().id : "", audio: $("sh_audio").checked} : {tipo};
   const r = await withLoading(btn, "Exportando…", () => api("/api/export", body));
   if (!r.ok) return toast(r.error, true);
   toast(tipo === "paquete" ? "Creando el paquete…" : "Exportando a rekordbox…"); closeDrawer(); refresh();
@@ -3869,7 +4436,7 @@ async function saveSettings() {
   const cfg = {music_root: $("s_root").value.trim(), base_dir: $("s_base").value.trim(), inbox: $("s_inbox").value.trim() || "Nuevas", exclude: excl,
     notify_done: $("s_notify").checked, parallel_downloads: Math.max(1, +$("s_par").value || 5),
     genre: {...(c.genre || {}), min_score: +$("s_conf").value, learn: $("s_learn").checked, learn_min_share: +$("s_lshare").value, fallback: $("s_fallback").value.trim() || "Sin clasificar"},
-    analyzer: {...(c.analyzer || {}), excluir_carpetas: excl, genero: $("s_genre").checked, key_source: $("s_rbkey").checked ? "rekordbox" : "djhub", escribir_cues: true, sobrescribir_bpm_key: $("s_tempo").checked, virtualdj_db: $("s_vdj").value.trim()},
+    analyzer: {...(c.analyzer || {}), excluir_carpetas: excl, genero: compInstalado("genero") ? $("s_genre").checked : ((c.analyzer || {}).genero !== false), key_source: $("s_rbkey").checked ? "rekordbox" : "djhub", escribir_cues: true, sobrescribir_bpm_key: $("s_tempo").checked, virtualdj_db: $("s_vdj").value.trim()},
     export: {...(c.export || {}), target: $("s_target").value, rekordbox_xml: $("s_rbxml").value.trim()}};
   const r = await api("/api/config", {config: cfg});
   if (!r.ok) return toast(r.error, true);
@@ -3972,15 +4539,19 @@ const SH_ROLES = {listener: ["Listener", "info", "baja música"], producer: ["Pr
 const SH_ERR = {
   token_invalido: "Cloudflare no aceptó este token. Revisa que lo copiaste entero o crea uno nuevo",
   r2_no_activado: "Falta activar R2 en tu cuenta de Cloudflare",
-  revocado: "Tu acceso a esta biblioteca fue revocado",
+  revocado: "Ya no tienes acceso a esta biblioteca",
   sin_internet: "Sin conexión. DJ hub reintentará solo",
-  codigo_invalido: "El código no es válido"};
+  codigo_invalido: "El código no es válido",
+  drive_sesion_caducada: "Tu sesión de Google caducó",
+  drive_sin_configurar: "Google Drive no está disponible en esta versión",
+  nombre_en_uso: "Ese nombre ya está en uso en la biblioteca. Elige otro"};
+const SH_BACKENDS = {drive: "Google Drive", r2: "Cloudflare", local: "Carpeta local"};
 const SH_TABS = [["para_bajar", "Para bajar"], ["solo_local", "Solo en tu PC"], ["todo", "Todo"]];
 const SH_KPIS = [["nube", "En la nube"], ["en_ambos", "En los dos"], ["para_bajar", "Para bajar"], ["solo_local", "Solo en tu PC"]];
 let shStale = false, shWasUp = false, shWasDown = false;
 let SH = null, shErr = null, shFailed = false, shFilter = "para_bajar", shQ = "", shSel = new Set(), shSort = {k: "", dir: 1}, shLimit = 300;
-let shComparing = false, shAuto = false, shSig = "", shBajando = false, shWasBusy = false, shProg = null;
-let shOrgs = [], shDestino = "sin_clasificar", shSyncCon = "";
+let shComparing = false, shAuto = false, shSig = "", shBajando = false, shWasBusy = false, shProg = null, shDownProg = null;
+let shOrgs = [], shDestino = "sin_clasificar", shSyncCon = "", shVdj = [], shVdjOculto = false;
 let W = null, shOpener = null, shTokT = 0, shCodT = 0, shResT = 0;
 const shS = () => (S && S.sharing) || {};
 const nf = n => Number(n || 0).toLocaleString("es");
@@ -4000,7 +4571,7 @@ function shErrInfo(e) {
   if (typeof e === "string") e = {error: e};
   const t = String(e.error || e.texto || "");
   let c = e.codigo || "";
-  if (!c) c = /revocad/i.test(t) ? "revocado" : /sin conexi|internet/i.test(t) ? "sin_internet" : "";
+  if (!c) c = /revocad|ya no tienes acceso/i.test(t) ? "revocado" : /sesi[oó]n de google|caduc/i.test(t) ? "drive_sesion_caducada" : /sin conexi|internet/i.test(t) ? "sin_internet" : "";
   return {codigo: c, texto: t, url: e.url || ""};
 }
 const shMsg = i => (i && ((i.codigo in SH_ERR && i.codigo !== "codigo_invalido" ? SH_ERR[i.codigo] : "") || i.texto || SH_ERR[i.codigo])) || "No se pudo completar. Reintenta";
@@ -4028,7 +4599,7 @@ async function loadShare() {
   const old = SH; SH = shNorm(d);
   if (old && !shRowsN(SH) && shRowsN(old)) SH.rows = old.rows;
   renderShare();
-  if (SH.est.configurado) shLoadOrgs();
+  if (SH.est.configurado) { shLoadOrgs(); shLoadVdj(); }
   const c = SH.sum.contadores, n = c ? c.para_bajar + c.solo_local + c.en_ambos : 0;
   if (SH.est.configurado && !shAuto && (!c || (n && !shRowsN(SH)))) { shAuto = true; shCompare(); }
 }
@@ -4037,6 +4608,11 @@ async function shLoadOrgs() {
   shOrgs = r.ok === false ? [] : r.organizaciones || [];
   if (shDestino !== "sin_clasificar" && !shOrgs.some(o => o.nombre === shDestino)) shDestino = "sin_clasificar";
   if (SH && $("sh-head")) { shRenderTop(); shRenderBar(); }
+}
+async function shLoadVdj() {
+  const r = await api("/api/sharing/vdj");
+  shVdj = r.ok === false ? [] : r.compartidas || [];
+  if (SH && $("sh-head")) shRenderTop();
 }
 async function shCompare() {
   if (shComparing) return;
@@ -4048,18 +4624,44 @@ async function shCompare() {
   await loadShare();
   if (SH && !shRowsN(SH) && (r.para_bajar || r.solo_local || r.en_ambos)) { const n = shNorm(r); SH.rows = n.rows; SH.cmp = n.cmp; SH.sum = n.sum; renderShare(); }
 }
-// ---- progreso (se actualiza cada 5 s, no en cada tick)
-function shSnap(s) {
-  const u = s.subida;
-  if (!u) { shProg = null; return; }
-  const now = Date.now(), flag = `${u.activa ? 1 : 0}${u.pausado ? 1 : 0}${u.restantes ? 1 : 0}${u.errores || 0}`;
-  if (shProg && shProg.flag === flag && now - shProg.t < 5000) return;
-  let speed = shProg && shProg.speed || 0;
-  if (shProg && shProg.flag === flag && u.bytes_hechos >= shProg.u.bytes_hechos) {
-    const inst = (u.bytes_hechos - shProg.u.bytes_hechos) / ((now - shProg.t) / 1000);
-    speed = speed ? speed * .6 + inst * .4 : inst;
+// ---- progreso (ventana deslizante de 30 s para velocidad y ETA estables)
+function shRate(prev, bytes, active, flag, now) {
+  let samples = prev && prev.flag === flag && active && bytes >= (prev.b || 0) ? (prev.samples || []) : [];
+  if (active) {
+    if (!samples.length || now - samples[samples.length - 1].t >= 1000) samples = [...samples, {t: now, b: bytes}].filter(x => now - x.t <= 30000);
+  } else {
+    samples = [];
   }
-  shProg = {u: {...u}, t: now, flag, speed};
+  let speed = 0;
+  if (samples.length >= 2) {
+    const dt = (samples[samples.length - 1].t - samples[0].t) / 1000;
+    const db = samples[samples.length - 1].b - samples[0].b;
+    if (dt >= 2 && db > 0) speed = db / dt;
+  }
+  return {samples, speed};
+}
+function shSnap(s) {
+  const now = Date.now(), u = s.subida;
+  if (!u) {
+    shProg = null;
+  } else {
+    const flag = `${u.activa ? 1 : 0}${u.pausado ? 1 : 0}${u.restantes ? 1 : 0}${u.errores || 0}`;
+    const b = u.bytes_hechos || 0, active = !!(u.activa && !u.pausado);
+    const {samples, speed} = shRate(shProg, b, active, flag, now);
+    if (shProg && shProg.flag === flag && now - shProg.t < 1500 && u.hechos === shProg.u.hechos) {
+      shProg = {...shProg, u: {...u}, b, samples, speed: speed || shProg.speed};
+    } else {
+      shProg = {u: {...u}, t: now, flag, b, samples, speed};
+    }
+  }
+  const d = s.bajada;
+  if (!d || !d.total) {
+    shDownProg = null;
+  } else {
+    const flag = `d${d.total}`, b = d.bytes_hechos || 0;
+    const {samples, speed} = shRate(shDownProg, b, true, flag, now);
+    shDownProg = {d: {...d}, t: now, flag, b, samples, speed: speed || (shDownProg && shDownProg.flag === flag ? shDownProg.speed : 0)};
+  }
 }
 const shUploading = () => !!(shProg && shProg.u.total && (shProg.u.activa || (shProg.u.pausado && shProg.u.restantes > 0)));
 function renderShareInd() {
@@ -4114,9 +4716,10 @@ function shSkeleton(mode) {
     <div class="sh-tgls" id="sh-tgls"></div></div>`;
 }
 function shBannerHtml(i) {
-  const c = i.codigo, bad = c !== "r2_no_activado";
+  const c = i.codigo, bad = c !== "r2_no_activado" && c !== "drive_sesion_caducada";
   let act = "";
-  if (c === "r2_no_activado") act = `<a class="btn btn-ghost btn-sm" href="${esc(i.url || "https://dash.cloudflare.com/")}" target="_blank" rel="noopener">Abrir Cloudflare</a>`;
+  if (c === "drive_sesion_caducada") act = `<button class="btn btn-ghost btn-sm" onclick="shOpen('reconectar')">Volver a iniciar sesión</button>`;
+  else if (c === "r2_no_activado") act = `<a class="btn btn-ghost btn-sm" href="${esc(i.url || "https://dash.cloudflare.com/")}" target="_blank" rel="noopener">Abrir Cloudflare</a>`;
   else if (c === "token_invalido") act = `<button class="btn btn-ghost btn-sm" onclick="shOpen('${SH && SH.est.es_creador ? "crear" : "unirse"}')">Volver a pegar</button>`;
   else if (c === "sin_internet") act = `<button class="btn btn-ghost btn-sm" onclick="loadShare()">Reintentar</button>`;
   return `<div class="banner sh-banner ${bad ? "bad" : "warn"}" role="${bad ? "alert" : "status"}"><div class="sh-bt">${esc(shMsg(i))}</div>${act}</div>`;
@@ -4130,28 +4733,50 @@ function shRenderTop() {
   if (!SH || !$("sh-head")) return;
   const est = SH.est, sum = SH.sum, s = shS(), u = shProg ? shProg.u : (s.subida || {});
   const err = shErrInfo(est.error) || shErr, off = shOffline();
-  setHtml($("sh-banners"), err && err.codigo !== "revocado" ? shBannerHtml(err) : "");
+  const otrosVdj = shVdj.filter(c => !c.es_mio);
+  let banners = err && err.codigo !== "revocado" ? shBannerHtml(err) : "";
+  if (otrosVdj.length && !shVdjOculto) {
+    const c0 = otrosVdj[0], r0 = c0.resumen || {};
+    const det = [r0.mappers ? pl(r0.mappers, "mapper", "mappers") : "", r0.pads ? pl(r0.pads, "pad", "pads") : "", r0.ajustes ? `${nf(r0.ajustes)} ajustes` : ""].filter(Boolean).join(" · ");
+    const txt = otrosVdj.length === 1 ? `<b>${esc(c0.nombre)}</b> compartió su configuración de VirtualDJ${det ? ` (${det})` : ""}` : `Hay <b>${otrosVdj.length} configuraciones de VirtualDJ</b> compartidas`;
+    banners += `<div class="banner sh-banner info" role="status"><div class="sh-bt">${txt}</div><button class="btn btn-ghost btn-sm" data-sel="${esc(c0.clave_usuario || c0.nombre)}" onclick="shOpen('vdj',{tab:'recibir',sel:this.dataset.sel})">Ver y aplicar</button><button class="btn btn-ghost btn-sm" style="min-width:0;padding:4px 8px" aria-label="Ocultar aviso" onclick="shVdjOculto=true;shRenderTop()">×</button></div>`;
+  }
+  setHtml($("sh-banners"), banners);
   const nb = shCount("para_bajar") ?? s.para_bajar_n ?? 0, baj = !!(s.bajada || est.bajada || s.sincronia || est.sincronia) || (shBajando && S && S.busy);
   const up = shUploading();
   const chip = shComparing ? ["", "Comparando…"] : off && up ? ["warn", "Esperando conexión"] : up && u.pausado ? ["", "En pausa"] : up ? ["info", "Subiendo…"]
     : baj ? ["info", shSyncCon || est.sincronia ? "Sincronizando…" : "Bajando…"] : nb > 0 ? ["warn", `${nf(nb)} para bajar`] : ["ok", "Al día"];
   const esp = sum.espacio_bytes, lim = sum.limite_bytes || 10e9, pct = esp != null ? Math.min(100, esp / lim * 100) : 0;
-  const space = esp != null ? `<div class="sh-space" title="Espacio usado en la nube"><span>${gbn(esp)} de ${gbn(lim)} GB</span>
-    <div class="bar ${pct > 100 ? "bad" : pct > 80 ? "warn" : ""}" role="progressbar" aria-label="Espacio usado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct}%"></i></div></div>` : "";
+  const bk = est.backend || s.backend, drive = bk === "drive";
+  const space = esp == null ? "" : drive ? `<div class="sh-space" title="Espacio usado en tu Google Drive"><span>${gbn(esp)} GB usados</span></div>`
+    : `<div class="sh-space" title="Espacio usado en la nube"><span>${gbn(esp)} de ${gbn(lim)} GB</span>
+    <div class="bar ${pct > 100 ? "bad" : pct > 80 ? "warn" : ""}" role="progressbar" aria-label="Espacio usado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct}%"></i></div></div>`;
+  const cuenta = drive && (est.correo || s.correo) ? ` · ${esc(est.correo || s.correo)}` : "";
+  const bkTag = SH_BACKENDS[bk] && bk !== "local" ? `<span class="chip" title="Dónde vive la biblioteca">${SH_BACKENDS[bk]}${cuenta}</span>` : "";
   const mgr = shMgr();
-  setHtml($("sh-head"), `<h1>${esc(est.biblioteca || "Biblioteca compartida")}</h1><span class="chip ${chip[0]}" role="status">${chip[1]}</span>${space}
-    <div class="sh-end">${shOrgs.length ? `<button class="btn btn-ghost btn-sm" ${off ? "disabled" : ""} onclick="shOpen('sincronizar')" title="Ordena tu biblioteca como la de otra persona">Sincronizar con…</button>` : ""}${mgr ? `<button class="btn btn-ghost btn-sm" onclick="shOpen('miembros')">${IC.users} Miembros</button><button class="btn btn-ghost btn-sm" onclick="shOpen('invitar')">Invitar</button>` : ""}
+  setHtml($("sh-head"), `<h1>${esc(est.biblioteca || "Biblioteca compartida")}</h1><span class="chip ${chip[0]}" role="status">${chip[1]}</span>${bkTag}${space}
+    <div class="sh-end"><button class="btn btn-ghost btn-sm" ${off ? "disabled" : ""} onclick="shOpen('vdj')" title="Comparte o aplica mappers, pads y ajustes de VirtualDJ">Config. VirtualDJ</button>${shOrgs.length ? `<button class="btn btn-ghost btn-sm" ${off ? "disabled" : ""} onclick="shOpen('sincronizar')" title="Ordena tu biblioteca como la de otra persona">Sincronizar con…</button>` : ""}${mgr ? `<button class="btn btn-ghost btn-sm" onclick="shOpen('miembros')">${IC.users} Miembros</button><button class="btn btn-ghost btn-sm" onclick="shOpen('invitar')">Invitar</button>` : ""}
       <button class="btn btn-ghost btn-sm" onclick="shDesconectar()" title="Este PC deja de usar la biblioteca; la nube y tu música no se tocan">Desconectar este PC</button></div>`);
   let prog = "";
   if (up || (u.errores > 0 && u.total)) {
     const done = u.hechos || 0, tot = u.total || 0, pct2 = tot ? Math.round(done / tot * 100) : 0, p = !!u.pausado;
     const sp = shProg && shProg.speed > 0 ? shProg.speed : 0, eta = sp ? fmtEta(((u.bytes_total || 0) - (u.bytes_hechos || 0)) / sp) : "";
-    prog = `<div class="card sh-prog"><div class="sh-prog-row"><span aria-live="polite"><b>${p ? "Subida en pausa" : "Subiendo"} ${nf(done)} de ${nf(tot)}</b> · ${fmtSize(u.bytes_hechos)} de ${fmtSize(u.bytes_total)}</span>
+    prog += `<div class="card sh-prog"><div class="sh-prog-row"><span aria-live="polite"><b>${p ? "Subida en pausa" : "Subiendo"} ${nf(done)} de ${nf(tot)}</b> · ${fmtSize(u.bytes_hechos)} de ${fmtSize(u.bytes_total)}</span>
       ${p ? '<span class="chip">En pausa</span>' : ""}${off ? '<span class="chip warn">Esperando conexión</span>' : ""}${u.errores ? `<span class="chip bad">${pl(u.errores, "con error", "con error")}</span><button class="btn btn-ghost btn-sm" style="margin-left:0" onclick="shSubida('reintentar')">Reintentar</button>` : ""}
       ${sp ? `<span class="sh-mono">${(sp / 1e6).toLocaleString("es", {maximumFractionDigits: 1})} MB/s${eta ? " · quedan " + eta : ""}</span>` : ""}
       ${up ? `<button class="btn btn-ghost btn-sm" onclick="shSubida('${p ? "reanudar" : "pausar"}')">${p ? "Reanudar" : "Pausar"}</button>` : ""}</div>
       <div class="bar ${p || off ? "paused" : ""}" role="progressbar" aria-label="Progreso de la subida" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct2}"><i style="width:${pct2}%"></i></div>
       <div class="sh-help" style="margin:0">Si cierras DJ hub, seguirá la próxima vez donde quedó.</div></div>`;
+  }
+  const dn = shDownProg ? shDownProg.d : s.bajada;
+  if (dn && dn.total) {
+    const done = dn.hechas || 0, tot = dn.total || 0, bt = dn.bytes_total || 0, bh = dn.bytes_hechos || 0;
+    const pct2 = bt > 0 ? Math.min(100, Math.round(bh / bt * 100)) : (tot ? Math.round(done / tot * 100) : 0);
+    const sp = shDownProg && shDownProg.speed > 0 ? shDownProg.speed : 0, eta = sp && bt > bh ? fmtEta((bt - bh) / sp) : "";
+    prog += `<div class="card sh-prog"><div class="sh-prog-row"><span aria-live="polite"><b>Bajando ${nf(done)} de ${nf(tot)}</b>${bt > 0 ? ` · ${fmtSize(bh)} de ${fmtSize(bt)}` : ""}</span>
+      ${sp ? `<span class="sh-mono">${(sp / 1e6).toLocaleString("es", {maximumFractionDigits: 1})} MB/s${eta ? " · quedan " + eta : ""}</span>` : ""}</div>
+      <div class="bar" role="progressbar" aria-label="Progreso de la descarga" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct2}"><i style="width:${pct2}%"></i></div>
+      ${dn.actual ? `<div class="sh-help" style="margin:0">${esc(dn.actual)}</div>` : ""}</div>`;
   }
   setHtml($("sh-prog"), prog);
   setHtml($("sh-kpis"), SH_KPIS.map(([k, l]) => { const n = shCount(k);
@@ -4305,28 +4930,35 @@ async function shSubida(accion) {
 }
 function shDesconectar() {
   shOpen("ask", {o: {titulo: "Desconectar este PC", texto: "Este PC dejará de usar la biblioteca compartida. La nube y tu música no se tocan, y puedes volver a unirte con un código.", ok: "Desconectar", danger: true,
-    fn: async () => { const r = await api("/api/sharing/salir", {}); if (r.ok !== false) { SH = null; shAuto = false; shSel.clear(); shProg = null; shErr = null; toast("Este PC se desconectó de la biblioteca"); await refresh(); } return r; }}});
+    fn: async () => { const r = await api("/api/sharing/salir", {}); if (r.ok !== false) { SH = null; shAuto = false; shSel.clear(); shProg = null; shDownProg = null; shVdj = []; shVdjOculto = false; shErr = null; toast("Este PC se desconectó de la biblioteca"); await refresh(); } return r; }}});
 }
 // ---- diálogo
 function shOpen(kind, init) {
   shOpener = document.activeElement;
   W = {kind, ...(init || {})};
-  if (kind === "crear") Object.assign(W, {step: 1, token: "", tokState: "", valid: false, cuentas: [], cuenta: "", permisos: [], url: "", local: shS().backend === "local", carpeta: "", modo: "todo", excl: new Set(), carpetas: [], counts: {}, res: null});
+  const local = shS().backend === "local";
+  if (kind === "crear") Object.assign(W, {step: local ? 1 : 0, backend: local ? "r2" : "drive", drvCfg: null, token: "", tokState: "", valid: false, cuentas: [], cuenta: "", permisos: [], url: "", local, carpeta: "", modo: "todo", excl: new Set(), carpetas: [], counts: {}, res: null});
   if (kind === "unirse") Object.assign(W, {step: 1, codigo: "", dec: null, state: ""});
-  if (kind === "invitar") Object.assign(W, {para_mi: false, nombre: "", rol: "listener", entiendo: false, codigo: ""});
+  if (kind === "reconectar") W.backend = "drive";
+  if (kind === "crear" || kind === "unirse" || kind === "reconectar") Object.assign(W, {drv: {estado: "inactivo", correo: "", error: ""}, drvT: 0});
+  if (kind === "invitar") Object.assign(W, {para_mi: false, nombre: "", correo: "", rol: "listener", entiendo: false, codigo: "", drive: ((SH && SH.est.backend) || shS().backend) === "drive"});
   if (kind === "miembros") Object.assign(W, {lista: null});
   if (kind === "sincronizar") Object.assign(W, {orgs: shOrgs, miembro: shOrgs.length === 1 ? shOrgs[0].nombre : "", plan: null, loading: false, err: ""});
+  if (kind === "vdj") Object.assign(W, {tab: (init && init.tab) || (shVdj.some(c => !c.es_mio) ? "recibir" : "compartir"), sel: (init && init.sel) || "", data: null, loading: true, err: "", okMsg: "", origen: "local", zip: "", expItems: new Set(["mappers", "pads", "ajustes"]), appItems: new Set(["mappers", "pads", "ajustes"])});
   $("shmodal").classList.add("open"); $("scrim").classList.add("open");
   renderShModal();
+  if ((kind === "crear" && !W.local) || kind === "reconectar") shDrvConfig();
   if (kind === "crear" && !W.local) api("/api/sharing/token_url").then(r => { if (!W || W.kind !== "crear") return; W.url = r.url || ""; W.permisos = r.permisos || []; const a = $("sh-cf"); if (a) { a.href = W.url || "#"; a.removeAttribute("aria-disabled"); } const p = $("sh-perm-l"); if (p) p.innerHTML = W.permisos.map(x => `<li>${esc(x)}</li>`).join(""); });
   if (kind === "miembros") shLoadMiembros();
   if (kind === "sincronizar" && W.miembro) shLoadPlan();
+  if (kind === "vdj") shLoadVdjModal();
 }
 async function shClose(force) {
   if (!W) return;
   if (W.kind === "ask" && W.back && !force) return shAskNo();
   if (!force && W.kind === "crear" && (W.token || W.carpeta) && !W.created && !await askConfirm("Tendrás que volver a pegar el token.", {titulo: "¿Cerrar el asistente?", ok: "Cerrar", cancelar: "Seguir aquí", peligro: true})) return;
   if (!W) return;
+  if (W.drv) { clearTimeout(W.drvT); if (W.drv.estado === "esperando") api("/api/sharing/drive/cancelar", {}); }
   W = null; clearTimeout(shTokT); clearTimeout(shCodT); clearTimeout(shResT);
   $("shmodal").classList.remove("open");
   if (!$("editor").classList.contains("open") && !$("confirm").classList.contains("open")) $("scrim").classList.remove("open");
@@ -4341,7 +4973,7 @@ const shSteps = (st, n) => `<div class="steps" role="img" aria-label="Paso ${st}
 const shErrLine = t => `<div class="sh-chk" id="sh-err" role="alert">${t ? `<span class="chip bad">${esc(t)}</span>` : ""}</div>`;
 function renderShModal() {
   if (!W) return;
-  ({crear: shRenderCrear, unirse: shRenderUnirse, invitar: shRenderInvitar, miembros: shRenderMiembros, ask: shRenderAsk, sincronizar: shRenderSync, carpetas: shRenderCarpetas})[W.kind]();
+  ({crear: shRenderCrear, unirse: shRenderUnirse, reconectar: shRenderReconectar, invitar: shRenderInvitar, miembros: shRenderMiembros, ask: shRenderAsk, sincronizar: shRenderSync, carpetas: shRenderCarpetas, vdj: shRenderVdj})[W.kind]();
 }
 document.addEventListener("keydown", e => {
   if (!$("shmodal").classList.contains("open")) return;
@@ -4370,10 +5002,93 @@ async function shAskYes(btn) {
   if (back) { W = back; if (W.kind === "miembros") await shLoadMiembros(); else renderShModal(); } else shClose(true);
   loadShare();
 }
+// ---- Google Drive: inicio de sesión (lo usan crear, unirse y reconectar)
+async function shDrvConfig() {
+  const w = W, r = await api("/api/sharing/drive/estado");
+  if (W !== w) return;
+  w.drvCfg = r.ok !== false && !!r.configurado;
+  if (w.kind === "crear" && !w.drvCfg && w.backend === "drive") w.backend = "r2";
+  if (w.drvCfg && r.estado === "listo" && w.drv.estado === "inactivo") w.drv = {estado: "listo", correo: r.correo || "", error: ""};
+  if (!w.drvCfg && w.kind !== "crear") w.drv = {estado: "inactivo", correo: "", error: SH_ERR.drive_sin_configurar};
+  if (w.kind === "crear" && w.step === 0) renderShModal(); else shDrvUi();
+}
+function shDrvUi() {
+  const b = $("sh-drv"); if (!b || !W || !W.drv) return;
+  const d = W.drv;
+  b.innerHTML = d.estado === "esperando"
+    ? `<div class="sh-chk" role="status"><span class="chip info">Termina de iniciar sesión en el navegador</span></div><button class="btn btn-ghost btn-sm" id="sh-drv-go" onclick="shDrvCancelar()">Cancelar</button>`
+    : d.estado === "listo"
+    ? `<div class="sh-chk" role="status"><span class="chip ok">${IC.check} Conectado como <b>${esc(d.correo || "tu cuenta de Google")}</b></span></div><button class="btn btn-ghost btn-sm" id="sh-drv-go" onclick="shDrvIniciar(this)">Usar otra cuenta</button>`
+    : `<div class="sh-chk" role="alert">${d.error ? `<span class="chip bad">${esc(d.error)}</span>` : ""}</div><button class="btn btn-ghost btn-sm" id="sh-drv-go" onclick="shDrvIniciar(this)">Iniciar sesión con Google</button>`;
+  const n = $("sh-next"); if (n) n.disabled = d.estado !== "listo";
+}
+async function shDrvIniciar(btn) {
+  const w = W; clearTimeout(w.drvT);
+  const r = await withLoading(btn, "Abriendo…", () => api("/api/sharing/drive/iniciar", {}));
+  if (W !== w) return;
+  if (r.ok === false) { w.drv = {estado: "inactivo", correo: "", error: shMsg(shErrInfo(r))}; shDrvUi(); return; }
+  w.drv = {estado: "esperando", correo: "", error: ""}; shDrvUi(); shFocus("#sh-drv-go");
+  shDrvPoll(w, 0);
+}
+function shDrvPoll(w, n) {
+  w.drvT = setTimeout(async () => {
+    if (W !== w || w.drv.estado !== "esperando") return;
+    const r = await api("/api/sharing/drive/estado");
+    if (W !== w || w.drv.estado !== "esperando") return;
+    if (r.ok !== false && r.estado === "listo") { w.drv = {estado: "listo", correo: r.correo || "", error: ""}; shDrvUi(); shFocus("#sh-next"); return; }
+    if (r.ok === false || r.estado === "error" || r.estado === "inactivo" || n >= 200) {
+      w.drv = {estado: "inactivo", correo: "", error: r.estado === "inactivo" ? "" : r.estado === "error" && r.error ? String(r.error) : n >= 200 ? "Se acabó el tiempo. Vuelve a intentarlo" : "No se pudo iniciar sesión. Reintenta"};
+      shDrvUi(); return;
+    }
+    shDrvPoll(w, n + 1);
+  }, 1500);
+}
+function shDrvCancelar() {
+  clearTimeout(W.drvT); W.drv = {estado: "inactivo", correo: "", error: ""};
+  api("/api/sharing/drive/cancelar", {}); shDrvUi(); shFocus("#sh-drv-go");
+}
+// el login falló al terminar (sesión caducada, etc.): vuelve al paso de iniciar sesión con el mensaje junto al botón
+function shDrvFalla(r, paso) {
+  W.drv = {estado: "inactivo", correo: "", error: shMsg(shErrInfo(r))}; W.step = paso; renderShModal();
+}
+const shDrvBloque = (texto) => `<p>${texto}</p><div id="sh-drv"></div>`;
+// sesión de Google caducada: se inicia sesión otra vez y la biblioteca sigue como estaba
+function shRenderReconectar() {
+  shSet(`<div class="sh-step"><h2 id="sh-title">Vuelve a iniciar sesión</h2>${shDrvBloque(`Tu sesión de Google caducó. Inicia sesión con la misma cuenta para seguir con <b>${esc((SH && SH.est.biblioteca) || "tu biblioteca")}</b>.`)}${shErrLine("")}
+    <div class="modal-foot"><button class="btn btn-ghost btn-sm" onclick="shClose()">Cancelar</button>
+    <button class="btn btn-primary btn-sm" id="sh-next" disabled onclick="shReconectar(this)">Continuar</button></div></div>`);
+  shDrvUi(); shFocus(W.drv.estado === "listo" ? "#sh-next" : "#sh-drv-go");
+}
+async function shReconectar(btn) {
+  const r = await withLoading(btn, "Conectando…", () => api("/api/sharing/drive/reconectar", {}));
+  if (!W) return;
+  if (r.ok === false) {
+    if (r.codigo === "drive_sesion_caducada") return shDrvFalla(r, 1);
+    $("sh-err").innerHTML = `<span class="chip bad">${esc(shMsg(shErrInfo(r)))}</span>`; return;
+  }
+  shClose(true); shErr = null;
+  toast("Sesión iniciada");
+  await refresh(); loadShare();
+}
 // ---- crear (3 pasos)
+function shBk(v) { W.backend = v; }
 function shRenderCrear() {
   const st = W.step;
-  if (st === 1) {
+  if (st === 0) {
+    const cargando = W.drvCfg === null, sinDrive = W.drvCfg === false;
+    shSet(`<div class="sh-step"><h2 id="sh-title">¿Dónde guardar la biblioteca?</h2><p>Elige dónde viven las canciones que compartes.</p>
+      <div class="sh-opts" role="radiogroup" aria-label="Dónde guardar la biblioteca" aria-busy="${cargando}">
+        <label class="opt"><input type="radio" name="sh-bk" aria-label="Google Drive" ${W.backend === "drive" ? "checked" : ""} ${sinDrive ? "disabled" : ""} onchange="shBk('drive')"><span>Google Drive<small>${sinDrive ? "Google Drive no está disponible en esta versión" : "Recomendada · usa el espacio de tu cuenta de Google"}</small></span></label>
+        <label class="opt"><input type="radio" name="sh-bk" aria-label="Cloudflare" ${W.backend === "r2" ? "checked" : ""} onchange="shBk('r2')"><span>Cloudflare<small>Tu propio espacio de Cloudflare; el plan gratis alcanza para 10 GB</small></span></label></div>
+      <div class="modal-foot"><button class="btn btn-ghost btn-sm" onclick="shClose()">Cancelar</button>
+      <button class="btn btn-primary btn-sm" id="sh-next" ${cargando ? "disabled" : ""} onclick="W.step=1;renderShModal()">Siguiente</button></div></div>`);
+    shFocus("input[name=sh-bk]:checked");
+  } else if (st === 1 && W.backend === "drive" && !W.local) {
+    shSet(`<div class="sh-step">${shSteps(1, 3)}<h2 id="sh-title">Conecta tu cuenta de Google</h2>${shDrvBloque("Tu biblioteca se guarda en tu Google Drive y usa el espacio de tu cuenta.")}
+      <div class="modal-foot"><button class="btn btn-ghost btn-sm" onclick="W.step=0;renderShModal()">Atrás</button>
+      <button class="btn btn-primary btn-sm" id="sh-next" disabled onclick="W.step=2;renderShModal()">Siguiente</button></div></div>`);
+    shDrvUi(); shFocus(W.drv.estado === "listo" ? "#sh-next" : "#sh-drv-go");
+  } else if (st === 1) {
     shSet(`<div class="sh-step">${shSteps(1, 3)}<h2 id="sh-title">${W.local ? "Elige la carpeta" : "Conecta Cloudflare"}</h2>
       ${W.local ? `<p>Modo de desarrollo: la biblioteca compartida vive en una carpeta, sin Cloudflare.</p>
         <label class="sh-field"><span>Carpeta de la biblioteca</span><div style="display:flex;gap:var(--s2)"><input class="field" id="sh-carpeta" value="${esc(W.carpeta)}" oninput="W.carpeta=this.value.trim();$('sh-next').disabled=!W.carpeta"><button class="btn btn-ghost btn-sm" type="button" onclick="pick('sh-carpeta').then(()=>{W.carpeta=$('sh-carpeta').value.trim();$('sh-next').disabled=!W.carpeta})">Examinar…</button></div></label>`
@@ -4382,7 +5097,7 @@ function shRenderCrear() {
       <label class="sh-field" style="margin-top:var(--s4)"><span>Pega aquí el token</span><input class="field" id="sh-token" autocomplete="off" spellcheck="false" aria-describedby="sh-tok-chk" value="${esc(W.token)}" oninput="shTokenInput(this.value)"></label>
       <div class="sh-chk" id="sh-tok-chk" aria-live="polite"></div><div id="sh-r2"></div><div id="sh-cuentas"></div>
       <details id="sh-perm"><summary class="sh-help" style="cursor:pointer">¿El enlace no marcó los permisos?</summary><p class="sh-help">Marca estos permisos:</p><ul class="sh-help" id="sh-perm-l">${W.permisos.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>`}
-      <div class="modal-foot"><button class="btn btn-ghost btn-sm" onclick="shClose()">Cancelar</button>
+      <div class="modal-foot">${W.local ? `<button class="btn btn-ghost btn-sm" onclick="shClose()">Cancelar</button>` : `<button class="btn btn-ghost btn-sm" onclick="W.step=0;renderShModal()">Atrás</button>`}
       <button class="btn btn-primary btn-sm" id="sh-next" disabled onclick="W.step=2;renderShModal()">Siguiente</button></div></div>`);
     if (W.local) $("sh-next").disabled = !W.carpeta; else shTokUi();
     shFocus();
@@ -4434,12 +5149,15 @@ async function shCrear(btn) {
   const nb = (W.nombreBib || "").trim(), mi = (W.miNombre || "").trim();
   if (!nb || !mi) { $("sh-err").innerHTML = `<span class="chip bad">Escribe el nombre de la biblioteca y el tuyo</span>`; return; }
   btn.setAttribute("aria-busy", "true"); btn.disabled = true; btn.textContent = "Creando…";
+  const drive = W.backend === "drive" && !W.local;
   const r = W.local ? await api("/api/sharing/crear_local", {carpeta: W.carpeta, nombre_bib: nb, mi_nombre: mi})
+    : drive ? await api("/api/sharing/drive/crear", {nombre_bib: nb, mi_nombre: mi})
     : await api("/api/sharing/crear", {token: W.token, cuenta: W.cuenta || undefined, nombre_bib: nb, mi_nombre: mi});
   if (!W) return;
   btn.removeAttribute("aria-busy"); btn.disabled = false; btn.textContent = "Crear";
   if (r.ok === false) {
     const i = shErrInfo(r) || {};
+    if (drive && i.codigo === "drive_sesion_caducada") return shDrvFalla(r, 1);
     if (i.codigo === "token_invalido") { W.step = 1; W.tokState = "bad"; W.valid = false; W.tokErr = i; renderShModal(); return; }
     $("sh-err").innerHTML = `<span class="chip bad">${esc(shMsg(i))}</span>`;
     if (i.codigo === "r2_no_activado") $("sh-r2").innerHTML = `<div class="banner sh-banner warn" role="status"><div class="sh-bt">${esc(SH_ERR.r2_no_activado)}</div><a class="btn btn-ghost btn-sm" href="${esc(i.url || "https://dash.cloudflare.com/")}" target="_blank" rel="noopener">Abrir Cloudflare</a></div>`;
@@ -4488,6 +5206,9 @@ function shResumen(now) {
   };
   now ? go() : (shResT = setTimeout(go, 250));
 }
+// el plan gratis y el costo son de Cloudflare; con Drive la subida usa el espacio de la cuenta de Google
+const shEsDrive = () => (W && W.kind === "crear" ? W.backend === "drive" && !W.local : ((SH && SH.est.backend) || shS().backend) === "drive");
+const shCosto = (r, usd) => shEsDrive() ? "" : r.cabe_gratis ? '<span class="chip ok">Cabe en el plan gratis</span>' : `<span class="chip warn">Pasa los 10 GB: unos US$ ${usd} al mes</span>`;
 function shUi3() {
   if (!shEn3()) return;
   const r = W.res;
@@ -4498,7 +5219,7 @@ function shUi3() {
       : !r ? `<div class="sh-box" aria-busy="true"><div class="sh-sub">Contando tus canciones…</div></div>`
       : !r.canciones ? `<div class="sh-box"><b>No hay nada nuevo que subir</b></div>`
       : `<div class="sh-box"><b>Se suben ${nf(r.canciones)} ${r.canciones === 1 ? "canción" : "canciones"} · ${fmtSize(r.bytes)}</b>
-        ${r.cabe_gratis ? '<span class="chip ok">Cabe en el plan gratis</span>' : `<span class="chip warn">Pasa los 10 GB: unos US$ ${usd} al mes</span>`}</div>`;
+        ${shCosto(r, usd)}</div>`;
     $("sh-sum").innerHTML = html;
     const go = $("sh-go"), n = r && !W.resErr ? r.canciones : 0;
     if (go && !go.classList.contains("is-loading")) go.textContent = n ? `Guardar y subir ${nf(n)}` : "Guardar";
@@ -4512,7 +5233,7 @@ function shUi3() {
   else {
     const usd = (r.costo_mensual_usd || 0).toLocaleString("es", {maximumFractionDigits: 2});
     html = `<div class="sh-box"><b>${pl(r.canciones, "canción", "canciones")} · ${fmtSize(r.bytes)}</b>
-      ${r.cabe_gratis ? '<span class="chip ok">Cabe en el plan gratis</span>' : `<span class="chip warn">Pasa los 10 GB: unos US$ ${usd} al mes</span>`}
+      ${shCosto(r, usd)}
       <div class="sh-sub">Con una subida de 10 Mbps (lo habitual en casa), ${(e => e ? (e.startsWith("menos") ? e : "unos " + e) : "unos pocos minutos")(fmtEta(r.bytes * 8 / 10e6))}. Puedes seguir usando DJ hub mientras sube.</div></div>`;
   }
   $("sh-sum").innerHTML = html;
@@ -4550,17 +5271,25 @@ async function shGuardarCarpetas(btn) {
 }
 // ---- unirse (2 pasos)
 function shRenderUnirse() {
-  if (W.step === 1) {
-    shSet(`<div class="sh-step">${shSteps(1, 2)}<h2 id="sh-title">Unirme con un código</h2><p>Pega el código que te mandó quien creó la biblioteca.</p>
+  const dr = !!(W.dec && W.dec.backend === "drive"), n = dr && !W.dec.es_para_mi ? 3 : 2;
+  if (W.step === 2 && dr) {                          // código de Drive: inicia sesión con la cuenta invitada
+    const ultimo = W.dec.es_para_mi;
+    shSet(`<div class="sh-step">${shSteps(2, n)}<h2 id="sh-title">Inicia sesión con Google</h2>${shDrvBloque(`Entra con la cuenta de Google a la que te invitaron a <b>${esc(W.dec.nombre_biblioteca || "la biblioteca")}</b>.`)}${shErrLine("")}
+      <div class="modal-foot"><button class="btn btn-ghost btn-sm" onclick="W.step=1;renderShModal()">Atrás</button>
+      <button class="btn btn-primary btn-sm" id="sh-next" disabled onclick="${ultimo ? "shUnirse(this)" : "W.step=3;renderShModal()"}">${ultimo ? "Unirme" : "Siguiente"}</button></div></div>`);
+    shDrvUi(); shFocus(W.drv.estado === "listo" ? "#sh-next" : "#sh-drv-go");
+    if (W.drvCfg === undefined) { W.drvCfg = null; shDrvConfig(); }
+  } else if (W.step === 1) {
+    shSet(`<div class="sh-step">${shSteps(1, n)}<h2 id="sh-title">Unirme con un código</h2><p>Pega el código que te mandó quien creó la biblioteca.</p>
       <label class="sh-field"><span>Pega el código de invitación</span><input class="field sh-code" id="sh-cod" autocomplete="off" spellcheck="false" aria-describedby="sh-cod-chk" value="${esc(W.codigo)}" oninput="shCodeInput(this.value)"></label>
       <div class="sh-chk" id="sh-cod-chk" aria-live="polite"></div>
       <div class="modal-foot"><button class="btn btn-ghost btn-sm" onclick="shClose()">Cancelar</button>
       <button class="btn btn-primary btn-sm" id="sh-next" disabled onclick="shUnirNext(this)">Siguiente</button></div></div>`);
     shCodUi(); shFocus();
   } else {
-    shSet(`<div class="sh-step">${shSteps(2, 2)}<h2 id="sh-title">Tu nombre</h2><p>Así te verán los demás en <b>${esc(W.dec.nombre_biblioteca || "la biblioteca")}</b>.</p>
+    shSet(`<div class="sh-step">${shSteps(n, n)}<h2 id="sh-title">Tu nombre</h2><p>Así te verán los demás en <b>${esc(W.dec.nombre_biblioteca || "la biblioteca")}</b>.</p>
       <label class="sh-field"><span>Tu nombre</span><input class="field" id="sh-nm" placeholder="Tu nombre de DJ" maxlength="40" value="${esc(W.miNombre || "")}" oninput="W.miNombre=this.value"></label>${shErrLine("")}
-      <div class="modal-foot"><button class="btn btn-ghost btn-sm" onclick="W.step=1;renderShModal()">Atrás</button>
+      <div class="modal-foot"><button class="btn btn-ghost btn-sm" onclick="W.step=${dr ? 2 : 1};renderShModal()">Atrás</button>
       <button class="btn btn-primary btn-sm" onclick="shUnirse(this)">Unirme</button></div></div>`);
     shFocus();
   }
@@ -4570,7 +5299,8 @@ function shCodUi() {
   const d = W.dec, rol = d && (SH_ROLES[d.rol] || [d.rol])[0];
   $("sh-cod-chk").innerHTML = W.state === "chk" ? '<span class="chip">Comprobando…</span>' : W.state === "ok" ? `<span class="chip ok">${IC.check} Invitación de <b>${esc(d.nombre_biblioteca)}</b> · rol <b>${esc(rol)}</b></span>`
     : W.state === "bad" ? `<span class="chip bad" role="alert">${esc(W.codErr || SH_ERR.codigo_invalido)}</span>` : "";
-  const n = $("sh-next"); n.disabled = W.state !== "ok"; n.textContent = d && d.es_para_mi ? "Unirme" : "Siguiente";
+  const n = $("sh-next"); n.disabled = W.state !== "ok"; n.textContent = d && d.es_para_mi && d.backend !== "drive" ? "Unirme" : "Siguiente";
+  const t = $("shcard").querySelector(".steps"); if (t) t.outerHTML = shSteps(1, d && d.backend === "drive" && !d.es_para_mi ? 3 : 2);
 }
 function shCodeInput(v) {
   W.codigo = v.trim(); W.dec = null; W.codErr = ""; W.state = W.codigo ? "chk" : "";
@@ -4584,29 +5314,32 @@ function shCodeInput(v) {
     shCodUi();
   }, 300);
 }
-function shUnirNext(btn) { if (W.dec.es_para_mi) shUnirse(btn); else { W.step = 2; renderShModal(); } }
+function shUnirNext(btn) { if (W.dec.es_para_mi && W.dec.backend !== "drive") shUnirse(btn); else { W.step = 2; renderShModal(); } }
 async function shUnirse(btn) {
+  const dr = W.dec.backend === "drive";
   const mi = W.dec.es_para_mi ? (W.dec.nombre || "") : (W.miNombre || "").trim();
   if (!mi) { const e = $("sh-err"); if (e) e.innerHTML = `<span class="chip bad">Escribe tu nombre</span>`; return; }
   const txt = btn.textContent; btn.setAttribute("aria-busy", "true"); btn.disabled = true; btn.textContent = "Uniéndome…";
-  const r = await api("/api/sharing/unirse", {codigo: W.codigo, mi_nombre: mi});
+  const r = await api(dr ? "/api/sharing/drive/unirse" : "/api/sharing/unirse", {codigo: W.codigo, mi_nombre: mi});
   if (!W) return;
   btn.removeAttribute("aria-busy"); btn.disabled = false; btn.textContent = txt;
   if (r.ok === false) {
+    if (dr && (r.codigo === "drive_sesion_caducada")) return shDrvFalla(r, 2);
     const t = `<span class="chip bad">${esc(shMsg(shErrInfo(r)))}</span>`;
     if ($("sh-err")) $("sh-err").innerHTML = t; else $("sh-cod-chk").innerHTML = t;
     return;
   }
   const nb = W.dec.nombre_biblioteca;
-  shClose(true); SH = null; shAuto = false; shErr = null; shSel.clear(); shProg = null;
+  shClose(true); SH = null; shAuto = false; shErr = null; shSel.clear(); shProg = null; shDownProg = null;
   toast(`Listo: te uniste a ${nb}`);
   await refresh(); setView("share");
 }
 // ---- invitar
-function shInvOk() { return W.para_mi || (W.nombre.trim() && (W.rol !== "manager" || W.entiendo)); }
+const shCorreoOk = c => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((c || "").trim());
+function shInvOk() { return W.para_mi || (W.nombre.trim() && (!W.drive || shCorreoOk(W.correo)) && (W.rol !== "manager" || W.entiendo)); }
 function shRenderInvitar() {
   if (W.codigo) {
-    shSet(`<h2 id="sh-title">Invitación lista</h2><p>Mándala por chat privado. Quien la pegue en «Unirme con un código» entra a la biblioteca.</p>
+    shSet(`<h2 id="sh-title">Invitación lista</h2><p>Mándala por chat privado. Quien la pegue en «Unirme con un código» entra a la biblioteca${W.drive ? (W.para_mi ? " con tu misma cuenta de Google" : ` con la cuenta de Google ${esc(W.correo.trim())}`) : ""}.</p>
       <label class="sh-field"><span>Código de invitación</span><input class="field sh-code" id="sh-code" readonly value="${esc(W.codigo)}" onfocus="this.select()"></label>
       <button class="btn btn-primary" id="sh-copy" onclick="shCopy()">Copiar código</button><span class="sh-help" id="sh-copied" aria-live="polite" style="margin-left:var(--s3)"></span>
       <p class="sh-help" style="margin-top:var(--s3)">Trátalo como una contraseña: mándalo por chat privado.</p>
@@ -4615,10 +5348,12 @@ function shRenderInvitar() {
   }
   shSet(`<h2 id="sh-title">Invitar</h2><p>Crea un código para que alguien entre a la biblioteca.</p>
     <div class="sh-opts" role="radiogroup" aria-label="Para quién es">
-      <label class="opt"><input type="radio" name="sh-dest" aria-label="Es para mí" ${W.para_mi ? "checked" : ""} onchange="shInvSet('para_mi',true)"><span>Es para mí<small>Otro PC tuyo; entra con tu nombre y tus ediciones</small></span></label>
+      <label class="opt"><input type="radio" name="sh-dest" aria-label="Es para mí" ${W.para_mi ? "checked" : ""} onchange="shInvSet('para_mi',true)"><span>Es para mí<small>Otro PC tuyo; entra con tu nombre y tus ediciones${W.drive ? ", con tu misma cuenta de Google" : ""}</small></span></label>
       <label class="opt"><input type="radio" name="sh-dest" aria-label="Para otra persona" ${W.para_mi ? "" : "checked"} onchange="shInvSet('para_mi',false)"><span>Para otra persona</span></label></div>
     ${W.para_mi ? "" : `<label class="sh-field"><span>Nombre</span><input class="field" id="sh-nom" maxlength="40" value="${esc(W.nombre)}" oninput="W.nombre=this.value;shInvBtn()"></label>
-      <div class="sh-sec" id="sh-rol-t">Rol</div><div class="sh-opts" role="radiogroup" aria-labelledby="sh-rol-t">${Object.entries(SH_ROLES).map(([k, [n, , d]]) => `<label class="opt"><input type="radio" name="sh-rol" aria-label="${n}" ${W.rol === k ? "checked" : ""} onchange="shInvSet('rol','${k}')"><span>${n}<small>${n === "Listener" ? "Baja música" : n === "Producer" ? "Baja y sube" : "Además invita, cambia roles y borra"}</small></span></label>`).join("")}</div>
+      ${W.drive ? `<label class="sh-field"><span>Correo de Google</span><input class="field" id="sh-correo" type="email" inputmode="email" autocomplete="off" spellcheck="false" placeholder="nombre@gmail.com" aria-describedby="sh-correo-h" value="${esc(W.correo)}" oninput="W.correo=this.value;shInvBtn()"></label>
+      <p class="sh-help" id="sh-correo-h">La persona entra con esa cuenta de Google. Solo ella podrá usar la invitación.</p>` : ""}
+      <div class="sh-sec" id="sh-rol-t">Rol</div><div class="sh-opts" role="radiogroup" aria-labelledby="sh-rol-t">${Object.entries(SH_ROLES).map(([k, [n, , d]]) => `<label class="opt"><input type="radio" name="sh-rol" aria-label="${n}" ${W.rol === k ? "checked" : ""} onchange="shInvSet('rol','${k}')"><span>${n}<small>${n === "Listener" ? (W.drive ? "Solo escucha" : "Baja música") : n === "Producer" ? (W.drive ? "Sube música" : "Baja y sube") : "Además invita, cambia roles y borra"}</small></span></label>`).join("")}</div>
       ${W.rol === "manager" ? `<div class="banner sh-banner warn" role="status"><div class="sh-bt">Un manager puede revocar a otros y borrar toda la biblioteca. Dalo solo a gente de máxima confianza.</div></div>
         <label class="sh-chk"><input type="checkbox" aria-label="Entiendo" ${W.entiendo ? "checked" : ""} onchange="W.entiendo=this.checked;shInvBtn()" style="accent-color:var(--accent)"> Entiendo</label>` : ""}`}
     ${shErrLine("")}<div class="modal-foot"><button class="btn btn-ghost btn-sm" onclick="shClose()">Cancelar</button>
@@ -4628,7 +5363,7 @@ function shRenderInvitar() {
 function shInvSet(k, v) { W[k] = v; if (k === "rol" && v !== "manager") W.entiendo = false; renderShModal(); const el = document.querySelector(k === "para_mi" ? `input[name=sh-dest]:checked` : `input[name=sh-rol]:checked`); if (el) el.focus(); }
 function shInvBtn() { const b = $("sh-mk"); if (b) b.disabled = !shInvOk(); }
 async function shInvitar(btn) {
-  const r = await withLoading(btn, "Creando…", () => api("/api/sharing/invitar", {rol: W.para_mi ? (SH && SH.est.rol) || "listener" : W.rol, es_para_mi: W.para_mi, nombre: W.para_mi ? "" : W.nombre.trim()}));
+  const r = await withLoading(btn, "Creando…", () => api(W.drive ? "/api/sharing/drive/invitar" : "/api/sharing/invitar", {rol: W.para_mi ? (SH && SH.est.rol) || "listener" : W.rol, es_para_mi: W.para_mi, nombre: W.para_mi ? "" : W.nombre.trim(), ...(W.drive && !W.para_mi ? {correo: W.correo.trim()} : {})}));
   if (!W) return;
   if (r.ok === false) { $("sh-err").innerHTML = `<span class="chip bad">${esc(shMsg(shErrInfo(r)))}</span>`; return; }
   W.codigo = r.codigo; renderShModal();
@@ -4685,6 +5420,113 @@ async function shSincronizar(btn) {
   toast(`Sincronizando con ${m}…`); libState.at = null;
   refresh(); if (SH) shRenderTop();
 }
+// ---- configuración de VirtualDJ por Sharing
+const SH_VDJ_ITEMS = [["mappers", "Mappers", "Controles y atajos personalizados (Mappers/*.xml)"], ["pads", "Pads", "Páginas de pads (Pads/*.xml)"], ["ajustes", "Ajustes", "Preferencias de VirtualDJ (sin cuenta, audio ni rutas)"]];
+async function shLoadVdjModal() {
+  const w = W;
+  const r = await api("/api/sharing/vdj");
+  if (W !== w) return;
+  w.loading = false;
+  if (r.ok === false) { w.err = shMsg(shErrInfo(r)); renderShModal(); return; }
+  w.data = r; shVdj = r.compartidas || [];
+  if (!w.sel && shVdj.length) w.sel = shVdj[0].clave_usuario || shVdj[0].nombre;
+  if (w.tab === "compartir" && !r.puede_subir) w.tab = "recibir";
+  if (w.tab === "recibir" && !shVdj.length && r.puede_subir) w.tab = "compartir";
+  renderShModal();
+  if (SH && $("sh-head")) shRenderTop();
+}
+function shVdjToggle(setName, id, checked) {
+  if (!W) return;
+  if (checked) W[setName].add(id); else W[setName].delete(id);
+  renderShModal();
+}
+async function shVdjPickZip() {
+  const r = await api("/api/pickfile", {title: "Elige un respaldo zip de VirtualDJ", filetypes: [["Respaldo zip", "*.zip"]]});
+  if (!W || W.kind !== "vdj" || !r.ok || !r.path) return;
+  W.origen = "zip"; W.zip = r.path; W.err = ""; W.okMsg = ""; renderShModal();
+}
+function shRenderVdj() {
+  const d = W.data, loc = (d && d.local) || {}, list = (d && d.compartidas) || [];
+  const tabs = `<div class="subtabs" role="tablist" style="margin-bottom:var(--s3)">
+    <button class="subtab ${W.tab === "recibir" ? "on" : ""}" role="tab" aria-selected="${W.tab === "recibir"}" onclick="W.tab='recibir';W.err='';W.okMsg='';renderShModal()">Recibir${list.length ? ` (${list.length})` : ""}</button>
+    ${!d || d.puede_subir ? `<button class="subtab ${W.tab === "compartir" ? "on" : ""}" role="tab" aria-selected="${W.tab === "compartir"}" onclick="W.tab='compartir';W.err='';W.okMsg='';renderShModal()">Compartir</button>` : ""}
+  </div>`;
+  let body = "", foot = `<button class="btn btn-ghost btn-sm" onclick="shClose()">Cerrar</button>`;
+  if (W.loading) {
+    body = `<div aria-busy="true"><div class="sh-skel"></div></div>`;
+  } else if (W.tab === "compartir") {
+    const srcLocal = W.origen === "local";
+    const locInfo = loc.encontrado
+      ? `${pl((loc.mappers || []).length, "mapper", "mappers")} · ${pl((loc.pads || []).length, "pad", "pads")} · ${nf(loc.ajustes_n || 0)} ajustes${loc.version_vdj ? ` · build ${esc(loc.version_vdj)}` : ""}`
+      : "No se encontró carpeta de VirtualDJ en este PC (puedes usar un respaldo .zip)";
+    const canGo = W.expItems.size > 0 && (srcLocal ? !!loc.encontrado : !!W.zip);
+    body = `<div class="sh-opts" role="radiogroup" aria-label="Origen">
+        <label class="opt"><input type="radio" name="vdj-src" ${srcLocal ? "checked" : ""} onchange="W.origen='local';W.err='';renderShModal()"><span>VirtualDJ de este PC<small>${locInfo}</small></span></label>
+        <label class="opt"><input type="radio" name="vdj-src" ${!srcLocal ? "checked" : ""} onchange="W.origen='zip';W.err='';renderShModal()"><span>Importar desde un respaldo .zip<small>${W.zip ? esc(W.zip.split(/[\\/]/).pop()) : "Elige un archivo zip de respaldo de VirtualDJ"}</small></span></label>
+      </div>
+      ${!srcLocal ? `<div class="sh-chk"><button class="btn btn-ghost btn-sm" onclick="shVdjPickZip()">Elegir archivo .zip…</button>${W.zip ? `<span class="sh-mono" style="overflow:hidden;text-overflow:ellipsis">${esc(W.zip)}</span>` : ""}</div>` : ""}
+      <div class="sh-sec">Qué incluir</div>
+      <div class="sh-opts">${SH_VDJ_ITEMS.map(([id, tit, desc]) => {
+        const extra = srcLocal && loc.encontrado ? (id === "mappers" ? ` (${(loc.mappers || []).length})` : id === "pads" ? ` (${(loc.pads || []).length})` : ` (${nf(loc.ajustes_n || 0)})`) : "";
+        return `<label class="opt"><input type="checkbox" ${W.expItems.has(id) ? "checked" : ""} onchange="shVdjToggle('expItems','${id}',this.checked)" style="accent-color:var(--accent)"><span>${tit}${extra}<small>${desc}</small></span></label>`;
+      }).join("")}</div>
+      <p class="sh-help">Tu cuenta de VirtualDJ, placas de audio, rutas locales y claves de servicios se filtran automáticamente antes de subir.</p>`;
+    foot = `<button class="btn btn-ghost btn-sm" onclick="shClose()">Cerrar</button><button class="btn btn-primary btn-sm" id="sh-vdj-go" ${canGo ? "" : "disabled"} onclick="shVdjPublicar(this)">Subir configuración</button>`;
+  } else {
+    if (!list.length) {
+      body = `<p class="sh-help">Todavía nadie compartió su configuración de VirtualDJ en esta biblioteca.</p>`;
+    } else {
+      const sel = list.find(c => (c.clave_usuario || c.nombre) === W.sel) || list[0];
+      W.sel = sel.clave_usuario || sel.nombre;
+      const r = sel.resumen || {};
+      const verDiff = sel.version_vdj && loc.version_vdj && sel.version_vdj !== loc.version_vdj;
+      const avail = new Set(sel.items || []);
+      const canApply = !!loc.encontrado && !loc.abierto && [...W.appItems].some(x => avail.has(x));
+      body = `${loc.abierto ? `<div class="banner sh-banner warn" role="status"><div class="sh-bt">VirtualDJ está abierto. Ciérralo antes de aplicar la configuración (si está abierto, al salir sobrescribe los ajustes).</div></div>` : ""}
+        ${!loc.encontrado ? `<div class="banner sh-banner warn" role="status"><div class="sh-bt">No encontré la carpeta de VirtualDJ en este PC. Abre VirtualDJ al menos una vez o configura su ruta en Ajustes.</div></div>` : ""}
+        ${verDiff ? `<div class="banner sh-banner warn" role="status"><div class="sh-bt">Viene de VirtualDJ build ${esc(sel.version_vdj)} y en este PC tienes build ${esc(loc.version_vdj)}. Revisa tus mappers después de aplicar.</div></div>` : ""}
+        <div class="sh-opts" role="radiogroup" aria-label="Configuración compartida">${list.map(c => {
+          const cr = c.resumen || {}, k = c.clave_usuario || c.nombre;
+          const det = [cr.mappers ? pl(cr.mappers, "mapper", "mappers") : "", cr.pads ? pl(cr.pads, "pad", "pads") : "", cr.ajustes ? `${nf(cr.ajustes)} ajustes` : "", c.version_vdj ? `build ${c.version_vdj}` : "", fmtFecha(c.actualizado)].filter(Boolean).join(" · ");
+          return `<label class="opt"><input type="radio" name="vdj-pick" data-sel="${esc(k)}" ${W.sel === k ? "checked" : ""} onchange="W.sel=this.dataset.sel;W.err='';W.okMsg='';renderShModal()"><span>${esc(c.nombre)}${c.es_mio ? ' <span class="chip">Tuya</span>' : ""}<small>${esc(det)}</small></span></label>`;
+        }).join("")}</div>
+        <div class="sh-sec">Qué aplicar</div>
+        <div class="sh-opts">${SH_VDJ_ITEMS.filter(([id]) => avail.has(id)).map(([id, tit, desc]) => {
+          const det = id === "mappers" ? (r.mappers_nombres || []).join(", ") : id === "pads" ? (r.pads_nombres || []).join(", ") : `${nf(r.ajustes || 0)} ajustes en ${(r.secciones || []).length} secciones`;
+          return `<label class="opt"><input type="checkbox" ${W.appItems.has(id) ? "checked" : ""} onchange="shVdjToggle('appItems','${id}',this.checked)" style="accent-color:var(--accent)"><span>${tit}<small>${esc(det || desc)}</small></span></label>`;
+        }).join("")}</div>
+        <p class="sh-help">Antes de escribir se guarda un backup automático en backups-djhub. Tu cuenta, placas de audio y rutas locales no se tocan.</p>`;
+      foot = `<button class="btn btn-ghost btn-sm" onclick="shClose()">Cerrar</button><button class="btn btn-primary btn-sm" id="sh-vdj-go" ${canApply ? "" : "disabled"} onclick="shVdjAplicar(this)">Aplicar</button>`;
+    }
+  }
+  const msg = W.okMsg ? `<div class="sh-chk" role="status"><span class="chip ok">${IC.check} ${esc(W.okMsg)}</span></div>` : shErrLine(W.err || "");
+  shSet(`<h2 id="sh-title">Configuración de VirtualDJ</h2>${tabs}${body}${msg}<div class="modal-foot">${foot}</div>`, true);
+  shFocus();
+}
+async function shVdjPublicar(btn) {
+  const items = [...W.expItems], body = {items, ...(W.origen === "zip" ? {zip_path: W.zip} : {})};
+  const r = await withLoading(btn, "Subiendo…", () => api("/api/sharing/vdj/publicar", body));
+  if (!W || W.kind !== "vdj") return;
+  if (r.ok === false) { W.err = shMsg(shErrInfo(r)); W.okMsg = ""; renderShModal(); return; }
+  const rs = r.resumen || {};
+  const det = [rs.mappers ? pl(rs.mappers, "mapper", "mappers") : "", rs.pads ? pl(rs.pads, "pad", "pads") : "", rs.ajustes ? `${nf(rs.ajustes)} ajustes` : ""].filter(Boolean).join(" · ");
+  W.err = ""; W.okMsg = `Compartida (${det})`;
+  toast("Configuración de VirtualDJ compartida");
+  await shLoadVdjModal();
+}
+async function shVdjAplicar(btn) {
+  const list = (W.data && W.data.compartidas) || [], sel = list.find(c => (c.clave_usuario || c.nombre) === W.sel);
+  if (!sel) return;
+  const avail = new Set(sel.items || []), items = [...W.appItems].filter(x => avail.has(x));
+  const r = await withLoading(btn, "Aplicando…", () => api("/api/sharing/vdj/aplicar", {miembro: sel.clave_usuario || sel.nombre, items}));
+  if (!W || W.kind !== "vdj") return;
+  if (r.ok === false) { W.err = shMsg(shErrInfo(r)); W.okMsg = ""; renderShModal(); return; }
+  const ap = r.aplicados || {};
+  const det = [(ap.mappers || []).length ? pl(ap.mappers.length, "mapper", "mappers") : "", (ap.pads || []).length ? pl(ap.pads.length, "pad", "pads") : "", ap.ajustes ? `${nf(ap.ajustes)} ajustes` : ""].filter(Boolean).join(" · ");
+  W.err = ""; W.okMsg = `Aplicada (${det})${r.backup ? " · backup guardado" : ""}`;
+  toast(r.aviso_version || `Configuración de VirtualDJ aplicada (${det})`);
+  renderShModal();
+}
 // ---- miembros
 async function shLoadMiembros() {
   const r = await api("/api/sharing/miembros");
@@ -4699,7 +5541,7 @@ function shRenderMiembros() {
   const people = L ? `<div class="sh-people">${L.map((m, i) => { const ro = SH_ROLES[m.rol] || [m.rol, ""];
     const fixed = m.es_creador || m.soy_yo;
     return `<div class="sh-person"><div><div class="sh-pn"><b>${esc(m.nombre || "Sin nombre")}</b>${m.es_creador ? '<span class="chip">Creador</span>' : `<span class="chip ${ro[1]}">${ro[0]}</span>`}${m.soy_yo ? '<span class="chip">Tú</span>' : ""}${m.es_para_mi ? '<span class="chip">Otro PC</span>' : ""}</div>
-      <div class="sh-ps">${fmtFecha(m.unido || m.creado) ? "Entró el " + fmtFecha(m.unido || m.creado) + " · " : ""}${m.cambio_pendiente ? '<span class="chip info">Cambio de rol en curso</span>' : "Activo"}</div></div>
+      <div class="sh-ps">${m.correo ? esc(m.correo) + " · " : ""}${fmtFecha(m.unido || m.creado) ? "Entró el " + fmtFecha(m.unido || m.creado) + " · " : ""}${m.cambio_pendiente ? '<span class="chip info">Cambio de rol en curso</span>' : "Activo"}</div></div>
       <div class="sh-pa">${m.es_creador ? "" : `<select class="field" aria-label="Rol de ${esc(m.nombre)}" ${fixed ? "disabled" : ""} onchange="shRol(${i},this)">${Object.entries(SH_ROLES).map(([k, v]) => `<option value="${k}" ${m.rol === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select>`}
         <button class="btn btn-danger btn-sm" ${fixed ? "disabled" : ""} title="${m.es_creador ? "No se puede revocar al creador" : m.soy_yo ? "Eres tú" : ""}" onclick="shRevocar(${i})">Revocar</button></div></div>`; }).join("")}</div>` : "";
   shSet(`<h2 id="sh-title">Miembros</h2><p>Quién tiene acceso a la biblioteca y con qué rol.</p><div class="card" style="box-shadow:none">${people}${rows}</div>
@@ -4709,13 +5551,13 @@ function shRenderMiembros() {
 async function shRol(i, sel) {
   const m = W.lista[i], r = await api("/api/sharing/rol", {id: m.id, rol: sel.value});
   if (r.ok === false) { toast(shMsg(shErrInfo(r)), true); return shLoadMiembros(); }
-  toast(`Rol cambiado. ${m.nombre} lo recibirá solo al conectarse`);
+  toast(shEsDrive() ? `Rol de ${m.nombre} cambiado` : `Rol cambiado. ${m.nombre} lo recibirá solo al conectarse`);
   shLoadMiembros();
 }
 function shRevocar(i) {
   const m = W.lista[i], back = W;
   W = {kind: "ask", back, o: {titulo: `Revocar a ${m.nombre}`, texto: `${m.nombre} dejará de poder entrar. Puedes invitarlo de nuevo.`, ok: "Revocar", danger: true,
-    fn: async () => { const r = await api("/api/sharing/revocar", {id: m.id}); if (r.ok !== false) toast(`Acceso de ${m.nombre} revocado`); return r; }}};
+    fn: async () => { const r = await api(shEsDrive() ? "/api/sharing/drive/revocar" : "/api/sharing/revocar", {id: m.id}); if (r.ok !== false) toast(`Acceso de ${m.nombre} revocado`); return r; }}};
   renderShModal();
 }
 // ---- sugerencias en el editor de la canción
@@ -4749,6 +5591,7 @@ async function shUsar(i, btn) {
 }
 setProcSub(procSub);
 refresh();
+compLoad();
 moveNavInd();
 </script>
 </body>

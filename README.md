@@ -17,7 +17,7 @@ Herramienta local y gratuita para DJs: descarga música de SoundCloud y YouTube,
 Notas:
 
 - Pide permiso de administrador para instalar. La app se abre con tu usuario y guarda todo en tu cuenta.
-- El instalador descarga solo Python, las librerías, yt-dlp, ffmpeg y el modelo que le sirve a tu tarjeta de video. Tarda entre 5 y 15 minutos y ocupa de 2 a 5 GB.
+- Lo básico (biblioteca, descargas, Sharing y exportar) se instala rápido. Analizar canciones nuevas (~290 MB) y detectar su género con IA (~1 GB) son opcionales: si no los necesitas (por ejemplo, en un portátil donde solo traes tu biblioteca por Sharing), no se instalan. Cuando los quieras, la app te avisa y los instala desde **Descargar canciones**.
 - Si Windows muestra «Windows protegió tu PC», es porque el instalador no está firmado. Haz clic en **Más información > Ejecutar de todas formas**.
 
 <details>
@@ -33,7 +33,7 @@ Notas:
 
 ```
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt yt-dlp
+.venv/bin/pip install -r requirements.txt -r requirements-analisis.txt yt-dlp
 # instala ffmpeg con tu gestor de paquetes
 .venv/bin/python -m djhub hardware --install
 .venv/bin/python -m djhub --app
@@ -89,7 +89,8 @@ Más detalle en [docs/USO.md](docs/USO.md).
 - Edición por lote: cambia carpeta, energía, artista o etiquetas de varias canciones a la vez.
 - Lo editado a mano no lo pisa un reanálisis.
 - Exporta a VirtualDJ y rekordbox, y crea paquetes para compartir.
-- Biblioteca compartida (sección Sharing): sube tu música ya analizada a tu espacio gratis de Cloudflare y compártela con amigos mediante un código. Bajan lo que les falta con un clic, con roles de Listener, Producer y Manager, y pueden ordenar sus carpetas como las de otra persona.
+- Listas con nombre que cruzan carpetas (por carpetas, subgéneros o a mano): se exportan a VirtualDJ, rekordbox y M3U.
+- Biblioteca compartida (sección Sharing): sube tu música ya analizada a tu Google Drive (o a tu espacio gratis de Cloudflare) y compártela con amigos mediante un código. Bajan lo que les falta con un clic, con roles de Listener, Producer y Manager, y pueden ordenar sus carpetas como las de otra persona.
 - Aviso de VPN, para descargar con tranquilidad si tu país bloquea canciones.
 - Se adapta a tu equipo: detecta CPU, RAM y GPU (NVIDIA, Intel Arc, AMD, Apple Silicon o solo CPU).
 
@@ -102,18 +103,23 @@ Elige el programa en el asistente o en **Ajustes > Programa DJ**. Al terminar ca
 1. En ajustes, pon la ruta de `database.xml`. Suele estar en `Documentos\VirtualDJ\`. Si la música está en otro disco, en `<disco>:\VirtualDJ\`.
 2. Cierra VirtualDJ antes de procesar. Si está abierto, pisa los cambios al salir.
 3. En el navegador de VirtualDJ, clic derecho en los encabezados y agrega las columnas **User 1** (subgénero) y **User 2** (energía). Los hot cues quedan en los pads 1 a 8.
+4. Tus listas aparecen en **My Lists**, como «DJ hub - <lista>».
 
 **rekordbox**
 
 1. DJ hub deja un XML en `<carpeta de trabajo>\_config\rekordbox.xml`. Puedes cambiar la ruta en ajustes o crearlo cuando quieras con **Exportar XML ahora**.
-2. En rekordbox: **Preferencias > Avanzado > Base de datos > rekordbox xml** y elige ese archivo (solo la primera vez).
-3. En la barra lateral abre **rekordbox xml > DJ hub**, clic derecho en la lista y **Importar**. Llegan BPM, grid, hot cues A a H con nombre, género y energía (en Comentarios y Agrupación: `E01` a `E10`).
+2. Solo la primera vez, en las **Preferencias** de rekordbox:
+   - **Avanzado > Base de datos > rekordbox xml**: elige ese archivo.
+   - **Vista > Diseño**: marca **rekordbox xml** para que aparezca en la barra lateral.
+3. En la barra lateral abre **rekordbox xml > DJ hub**, clic derecho en la lista (o en la carpeta, para traer todo) e impórtala. Llegan BPM, grid, hot cues A a H con nombre, género y energía (en Comentarios y Agrupación: `E01` a `E10`). Tus listas quedan en **DJ hub > Listas**.
+
+Importa siempre desde **rekordbox xml**, no arrastrando la carpeta de música: las canciones que ya están en tu colección no reciben el análisis. Si te pasó, mira [cómo arreglarlo](docs/USO.md#rekordbox-las-canciones-entran-sin-análisis).
 
 ## Compartir con amigos (Sharing)
 
-1. Abre **Sharing** en la barra lateral y pulsa **Crear biblioteca compartida**. El asistente te lleva a Cloudflare (necesitas una cuenta con R2 activado; el plan gratis alcanza para 10 GB), verifica el token que pegas y crea tu espacio.
+1. Abre **Sharing** en la barra lateral y pulsa **Crear biblioteca compartida**. Elige **Google Drive** (recomendado: inicias sesión con Google desde DJ hub y usas el espacio de tu cuenta) o **Cloudflare** (necesitas una cuenta con R2 activado; el plan gratis alcanza para 10 GB).
 2. Elige qué subir (toda tu biblioteca o solo lo nuevo, sin las carpetas que no quieras) y pulsa **Empezar**. La subida sigue en segundo plano.
-3. **Invitar** crea un código para mandar por chat privado. Tu amigo abre Sharing, pulsa **Unirme con un código**, lo pega y ve lo que puede bajar. Lo bajado llega a «Sin clasificar»; con **Sincronizar con…** puede ordenar su biblioteca como la tuya.
+3. **Invitar** crea un código para mandar por chat privado (con Google Drive pides el correo de Google de tu amigo: entra con esa cuenta). Tu amigo abre Sharing, pulsa **Unirme con un código**, lo pega y ve lo que puede bajar. Lo bajado llega a «Sin clasificar»; con **Sincronizar con…** puede ordenar su biblioteca como la tuya.
 
 Más detalle en [docs/USO.md](docs/USO.md#sharing).
 
@@ -125,7 +131,7 @@ Un paquete lleva las canciones ya procesadas. Quien lo recibe no necesita instal
 2. Envía el zip.
 3. Quien lo recibe lo descomprime donde quiera guardar la música y da doble clic en:
    - `instalar-virtualdj.bat`: agrega las canciones a VirtualDJ con hot cues, energía y género (hace una copia de seguridad antes).
-   - `instalar-rekordbox.bat`: crea `rekordbox-listo.xml`, que se importa como en el paso 2 de rekordbox.
+   - `instalar-rekordbox.bat`: crea `rekordbox-listo.xml`, que se importa con los pasos 2 y 3 de rekordbox.
    - Con otro programa (Serato, Traktor, Mixxx, Engine), basta con importar la carpeta `Musica`. Cada archivo trae en sus tags el BPM, el género, la energía y los hot cues en el comentario.
 
 Si la otra persona también usa DJ hub, puede importar el paquete en **Ajustes > Compartir > Importar**. Si ya tiene las canciones, desactiva **Incluir las canciones** y solo viaja el análisis: DJ hub las encuentra por nombre.
@@ -136,7 +142,7 @@ Si la otra persona también usa DJ hub, puede importar el paquete en **Ajustes >
 - **Datos:** el estado vive en `_config` dentro de tu carpeta de trabajo. Nada se borra: las repetidas y los previews van a `_papelera`.
 - **Seguridad:** el servidor revisa el `Host` y exige un token aleatorio por sesión. `database.xml` se valida antes de reemplazarlo y siempre queda un backup.
 - **Documentación:** arquitectura, flujo, géneros, análisis y configuración en [docs/TECHNICAL.md](docs/TECHNICAL.md).
-- **Roadmap:** funciones futuras (seguimiento de novedades, playlists con curva de energía, más servicios para Sharing) en [docs/ROADMAP.md](docs/ROADMAP.md). Arreglos y mejoras pendientes en [docs/MEJORAS.md](docs/MEJORAS.md).
+- **Roadmap:** funciones futuras (curva del set, más servicios para Sharing) en [docs/ROADMAP.md](docs/ROADMAP.md). Arreglos y mejoras pendientes en [docs/MEJORAS.md](docs/MEJORAS.md).
 - **Pruebas:** `python -m unittest discover -s tests`
 
 ## Licencia y créditos

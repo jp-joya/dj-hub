@@ -59,11 +59,40 @@ def database_for(music_root, configured: str = "") -> str:
     return cand if os.path.exists(cand) else ""
 
 
+def vdj_home(configured: str = "") -> Path | None:
+    """Carpeta principal de VirtualDJ (registro `HomeFolder`; respaldo: `%LOCALAPPDATA%\\VirtualDJ` y
+    `Documentos\\VirtualDJ`). Ahí viven `settings.xml`, `Mappers`, `Pads`, `MyLists`, skins, etc. -> carpeta o None.
+    `configured` (`analyzer.virtualdj_home`) la fija a mano. Con `DJHUB_DATA` (pruebas, servidor de prueba)
+    y sin carpeta fijada devuelve None: una prueba nunca escribe en el VirtualDJ real."""
+    if configured:
+        return Path(configured) if os.path.isdir(configured) else None
+    if os.environ.get("DJHUB_DATA"):
+        return None
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\VirtualDJ") as k:
+                v = str(winreg.QueryValueEx(k, "HomeFolder")[0] or "").strip()
+            if v and os.path.isdir(v):
+                return Path(v)
+        except Exception:
+            pass
+    cands = []
+    if os.name == "nt" and os.environ.get("LOCALAPPDATA"):
+        cands.append(Path(os.environ["LOCALAPPDATA"]) / "VirtualDJ")
+    cands.append(Path(documents_dir()) / "VirtualDJ")
+    existentes = [c for c in cands if c.is_dir()]
+    for c in existentes:
+        if (c / "settings.xml").is_file():
+            return c
+    return existentes[0] if existentes else None
+
+
 def virtualdj_running():
     if os.name != "nt":
         return False
     try:
-        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True,
+        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=3,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         return "virtualdj" in out.lower()
     except Exception:
@@ -169,29 +198,32 @@ class VdjDatabase:
                 pos += 1
         return True
 
-    def set_tempo_key(self, filepath, bpm, anchor=None, key=""):
+    def set_tempo_key(self, filepath, bpm, anchor=None, key="", solo_key=False):
         """Sobrescribe el BPM (y el grid) y la tonalidad que detectó VirtualDJ con los de DJ hub.
         Tags Bpm/Key es lo que VirtualDJ muestra y usa (como si lo editaras a mano); en Scan se
         cambia el grid fijo y se quita el variable (BeatGrid), que traería el BPM equivocado.
+        Con `solo_key` (BPM poco fiable) no se toca el BPM ni el grid: solo la tonalidad.
         -> True si cambió algo."""
         s = self.song(filepath)
-        if s is None or not bpm or bpm <= 0:
+        if s is None or (not solo_key and (not bpm or bpm <= 0)):
             return False
-        period = f"{60.0 / bpm:.6f}"
+        period = f"{60.0 / bpm:.6f}" if bpm and not solo_key else None
         t = s.find("Tags")
         if t is None:
             t = ET.SubElement(s, "Tags")
         before = ET.tostring(s)
-        t.set("Bpm", period)
+        if period:
+            t.set("Bpm", period)
         if key:
             t.set("Key", key)
         sc = s.find("Scan")
         if sc is not None:
-            sc.set("Bpm", period)
-            if anchor is not None:
-                sc.set("Phase", f"{anchor:.6f}")
-            for a in ("BeatGrid", "Rigid", "AltBpm"):
-                sc.attrib.pop(a, None)
+            if period:
+                sc.set("Bpm", period)
+                if anchor is not None:
+                    sc.set("Phase", f"{anchor:.6f}")
+                for a in ("BeatGrid", "Rigid", "AltBpm"):
+                    sc.attrib.pop(a, None)
             if key:
                 sc.set("Key", key)
         return ET.tostring(s) != before

@@ -1,4 +1,4 @@
-"""Decodificación de audio con ffmpeg (bundled por imageio-ffmpeg, no requiere PATH)."""
+"""Decodificación de audio con ffmpeg (el del PATH o de <app>/bin; imageio-ffmpeg solo si está instalado)."""
 import subprocess
 import numpy as np
 

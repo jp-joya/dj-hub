@@ -517,7 +517,7 @@ def organize_stage(R: Run, review: list, analyzer=None, dry=False, steps=None, d
             try:
                 r = futures[key].result()
                 R.set(key, step="Detectando género")
-                r = analyzer.finish(p, r)
+                r = analyzer.finish(p, r, dest_folder or (m or {}).get("playlist_folder") or "")
                 from djhub.analyzer.track import genre_label
                 R.set(key, bpm=r.get("bpm"), energy=r.get("energia"), genre=genre_label(r), cues=len(r.get("cues", [])))
             except Exception as ex:
@@ -631,12 +631,14 @@ def apply_youtube(R: Run, answers: list, analyze=True):
 def vdj_stage(R: Run, cues: bool = True, target: str | None = None):
     """Lleva lo nuevo al programa DJ elegido: VirtualDJ (database.xml) o rekordbox (XML)."""
     from djhub import exporters
+    target = target or exporters.target(om.C["raw"])
+    if target == "virtualdj":
+        exporters.exportar_listas(om.C["raw"], log=om.say)    # no toca database.xml: va aunque VirtualDJ esté abierto y sin canciones nuevas
     if not any(t["status"] in (DONE, REVIEW) for t in R.tracks.values()):
         return
-    target = target or exporters.target(om.C["raw"])
     if target == "rekordbox":
         R.phase = "Exportando a rekordbox"
-        exporters.export_rekordbox(om.C["raw"], log=om.say)
+        exporters.export_rekordbox(om.C["raw"], log=om.say, nota=R.note)
         R.note("Lista para rekordbox: recarga «rekordbox xml» e impórtala.")
         return
     an = om.C["raw"].get("analyzer") or {}
@@ -673,6 +675,10 @@ def run(R: Run, source="", analyze=True, dry=False, steps: dict | None = None, d
         steps = {k: True for k in STEPS} | (steps or {})
         if not analyze:
             steps["analisis"] = steps["genero"] = False
+        from djhub.core import componentes
+        if (steps["analisis"] or steps["cues"] or steps["genero"]) and not dry and not componentes.instalado("analisis"):
+            steps["analisis"] = steps["cues"] = steps["genero"] = False   # sin el componente se descarga y organiza igual
+            R.note("Se descargó sin analizar: falta «Analizar canciones nuevas».")
         if (steps["analisis"] or steps["cues"] or steps["genero"]) and not dry:   # todo sale del mismo análisis
             from djhub.analyzer.track import Analyzer
             analyzer = Analyzer(log=om.say)

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from djhub.config import reemplazar as _reemplazar
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -51,12 +52,14 @@ def _dump(obj) -> bytes:
     return json.dumps(obj, ensure_ascii=False).encode("utf-8")
 
 
-def _copy(src, dst, progress):
+def _copy(src, dst, progress, hasher=None):
     while True:
         b = src.read(CHUNK)
         if not b:
             break
         dst.write(b)
+        if hasher is not None:
+            hasher.update(b)
         if progress:
             progress(len(b))
 
@@ -158,7 +161,7 @@ class R2Storage(Storage):
         import boto3
         from botocore.config import Config
         cfg = Config(retries={"max_attempts": 5, "mode": "standard"}, signature_version="s3v4",
-                     connect_timeout=15, read_timeout=60,
+                     connect_timeout=15, read_timeout=60, max_pool_connections=16,
                      # R2 no acepta los checksums nuevos que boto3 agrega por defecto
                      request_checksum_calculation="when_required", response_checksum_validation="when_required")
         return boto3.client("s3", endpoint_url=endpoint, aws_access_key_id=key, aws_secret_access_key=secret,
@@ -195,7 +198,7 @@ class R2Storage(Storage):
 
     def put_file(self, key, path, progress=None):
         from boto3.s3.transfer import TransferConfig
-        tc = TransferConfig(multipart_threshold=64 << 20, multipart_chunksize=32 << 20, max_concurrency=4)
+        tc = TransferConfig(multipart_threshold=64 << 20, multipart_chunksize=32 << 20, max_concurrency=8)
         self._wrap(self.client.upload_file, str(path), self.bucket, key, Callback=progress, Config=tc)
 
     def put_json(self, key, obj):
@@ -208,6 +211,16 @@ class R2Storage(Storage):
         r = self._wrap(self.client.get_object, Bucket=self.bucket, Key=key)
         with open(dest, "wb") as d:
             _copy(r["Body"], d, progress)
+
+    def get_file_sha256(self, key, dest, progress=None) -> str:
+        """Descarga `key` a `dest` devolviendo su SHA-256 calculado al vuelo."""
+        dest = Path(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        h = hashlib.sha256()
+        r = self._wrap(self.client.get_object, Bucket=self.bucket, Key=key)
+        with open(dest, "wb") as d:
+            _copy(r["Body"], d, progress, h)
+        return h.hexdigest()
 
     def get_json(self, key):
         from botocore.exceptions import ClientError

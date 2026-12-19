@@ -32,12 +32,26 @@ FAMILIES = {
     "Hardcore": ["Hardcore", "Happy Hardcore", "Gabber", "Speedcore", "Breakcore"],
     "Hardstyle": ["Hardstyle", "Jumpstyle"],
     "House": ["House", "Tech House", "Deep House", "Electro House", "Progressive House", "Acid House", "Tribal House",
-              "Garage House", "Ghetto House", "Italo House", "Hip-House", "Tropical House", "Nu-Disco", "Disco", "Tribal"],
+              "Garage House", "Ghetto House", "Italo House", "Hip-House", "Tropical House", "Nu-Disco", "Disco", "Tribal",
+              "Funk / Soul---Disco"],
     "Speed Garage": ["Speed Garage", "UK Garage"],
     "Drum n Bass": ["Drum n Bass", "Jungle", "Halftime"],
     "Breaks": ["Breakbeat", "Breaks", "Big Beat", "Progressive Breaks", "Electro", "Juke", "Ghetto"],
     "Dubstep": ["Dubstep", "Grime"],
+    "Ambient": ["Ambient", "Dark Ambient", "Drone"],
+    # No electrónicas: «Género---Estilo» (el género padre de Discogs) o «Género---*» (todo el género padre).
+    # Las electrónicas de arriba solo suman con estilos del padre Electronic (o sin género, por compatibilidad),
+    # así «Rock---Hardcore» (punk) no cae en Hardcore ni «Rock---Industrial» en Hard Techno.
+    "Reggaeton": ["Latin---Reggaeton", "Reggae---Dancehall", "Reggae---Reggae-Pop"],
+    "Hip Hop": ["Hip Hop---*"],
+    "Salsa": ["Latin---Salsa", "Latin---Son", "Latin---Son Montuno", "Latin---Mambo", "Latin---Boogaloo",
+              "Latin---Descarga", "Latin---Guaguanc\u00f3", "Latin---Pachanga", "Latin---Charanga", "Latin---Cubano",
+              "Latin---Afro-Cuban"],
+    "Cumbia": ["Latin---Cumbia", "Latin---Porro", "Latin---Vallenato"],
+    "Pop": ["Pop---*"],
+    "Rock": ["Rock---*"],
 }
+ELECTRONIC = "Electronic"
 KEYWORDS = {
     "Hard Techno": ["hard techno", "hardtechno", "industrial techno"],
     "Schranz": ["schranz"],
@@ -50,6 +64,7 @@ KEYWORDS = {
     "Trance": ["trance"],
     "Hard House": ["hard house", "hardhouse", "donk"],
     "Drum n Bass": ["drum and bass", "drum n bass", "dnb", "jungle"],
+    "Reggaeton": ["reggaeton", "reggaet\u00f3n"],
 }
 DEFAULTS = {"min_score": 0.25, "min_margin": 1.25, "keyword_bonus": 0.3, "fallback": "Sin clasificar"}
 
@@ -71,8 +86,37 @@ def settings(cfg: dict) -> dict:
         if words:
             kw[name] = list(dict.fromkeys(kw.get(name, []) + words))
             folders.setdefault(name, old["folder"])
-    style_to_family = {s.casefold(): f for f, styles in fam.items() for s in styles}
-    return {**g, "families": fam, "keywords": kw, "folders": folders, "style_to_family": style_to_family}
+    custom = set(g.get("families") or {})
+    keys, parents, anystyle, bare = {}, {}, {}, {}
+    for f, styles in fam.items():
+        for st in styles:
+            if "---" in st:
+                par, est = st.split("---", 1)
+                if est == "*":
+                    parents[par.casefold()] = f
+                else:
+                    keys[st.casefold()] = f
+            elif f in custom:                       # tus familias: ese estilo, de cualquier género
+                anystyle[st.casefold()] = f
+                bare[st.casefold()] = f
+            else:                                   # las de fábrica: solo estilos del padre Electronic
+                keys[f"{ELECTRONIC}---{st}".casefold()] = f
+                bare[st.casefold()] = f
+    for k, f in keys.items():                       # nombre suelto de los demás (para playlists y estilos sin género)
+        bare.setdefault(k.split("---", 1)[1], f)
+    return {**g, "families": fam, "keywords": kw, "folders": folders, "style_to_family": bare,
+            "style_keys": keys, "style_parents": parents, "style_any": anystyle}
+
+
+def family_of_style(S: dict, genero: str | None, estilo: str) -> str:
+    """Familia de un estilo de MAEST. `genero` es el padre de Discogs (Electronic, Rock...): así «Rock---Hardcore»
+    (punk) no se confunde con «Electronic---Hardcore». Sin género, se busca solo por el nombre del estilo."""
+    est = (estilo or "").casefold()
+    if not genero:
+        return (S.get("style_to_family") or {}).get(est, "")
+    g = genero.casefold()
+    return ((S.get("style_any") or {}).get(est) or (S.get("style_keys") or {}).get(f"{g}---{est}")
+            or (S.get("style_parents") or {}).get(g, ""))
 
 
 def folder_for(family: str, S: dict) -> str:
@@ -100,6 +144,61 @@ def tempo_ok(family: str, bpm: float | None) -> bool:
     return any(lo_hi[0] <= b <= lo_hi[1] for b in (bpm, bpm * 2 if bpm < 115 else bpm))
 
 
+# Rangos de BPM de las familias lentas. El detector de grid prefiere ~145 y marca el doble (reggaeton de 90 sale
+# 180), 3:2 o 4:3: con la familia conocida, el BPM se busca dentro del rango (structure._bpm_por_compas).
+# La electrónica no tiene rango.
+RANGOS_BPM = {"Reggaeton": (78, 130), "Hip Hop": (65, 115), "Cumbia": (75, 125)}
+BPM_SIEMPRE_DUDOSO = {"Salsa", "Ambient"}      # sin rango, pero su tempo no es fiable: se marca, no se corrige
+BPM_DUDOSO_RAPIDO = {"Pop": 140, "Rock": 140}  # sin rango: dudoso solo desde este BPM
+ESTILOS_SIN_TEMPO = {"trap"}                   # el trap va a 70 o a 140 según cómo se cuente: se deja como está
+
+
+def _por_estilos(styles, S: dict, solo=None) -> str:
+    """Familia con más probabilidad sumada (el trap no cuenta), si llega al puntaje mínimo."""
+    suma = {}
+    for r in styles or []:
+        if r["estilo"].casefold() in ESTILOS_SIN_TEMPO:
+            continue
+        f = family_of_style(S, r.get("genero"), r["estilo"])
+        if f and (solo is None or f in solo):
+            suma[f] = suma.get(f, 0) + r["prob"]
+    if not suma:
+        return ""
+    f, s = max(suma.items(), key=lambda x: x[1])
+    return f if s >= S.get("min_score", DEFAULTS["min_score"]) else ""
+
+
+def tempo_family(carpeta: str, styles, S: dict) -> str:
+    """Familia que decide el tempo: la de la carpeta si es un género concreto (no la de respaldo ni vacía); si
+    no, la de los estilos. Una canción en una carpeta electrónica nunca se trata como lenta."""
+    c = (carpeta or "").strip()
+    if c and c.casefold() not in {(S.get("fallback") or "").casefold(), DEFAULTS["fallback"].casefold()}:
+        cands = [f for f in S.get("families") or {} if (S.get("folders") or {}).get(f, f).casefold() == c.casefold()]
+        if len(cands) == 1:
+            return cands[0]
+        if cands:                                   # carpeta fusionada de varias familias: desempatan los estilos
+            return _por_estilos(styles, S, set(cands)) or c
+        return c                                    # carpeta propia sin familia: sin rango
+    return _por_estilos(styles, S)
+
+
+def tempo_dudoso(familia: str, bpm: float | None) -> bool:
+    """Familias sin rango cuyo tempo no es fiable: se marca, no se corrige."""
+    if not bpm:
+        return False
+    return familia in BPM_SIEMPRE_DUDOSO or bpm >= BPM_DUDOSO_RAPIDO.get(familia, 1e9)
+
+
+def tempo_pendiente(v: dict, carpeta: str, S: dict) -> bool:
+    """¿Esta canción ya analizada necesita volver a calcular su BPM con el rango de su género? Solo si hay
+    familia con rango, no lo editaste a mano y no se revisó ya con esa familia (caiga o no dentro del rango)."""
+    bpm = (v or {}).get("bpm")
+    if not bpm or "bpm" in ((v or {}).get("manual") or {}):
+        return False
+    fam = tempo_family(carpeta, v.get("genero"), S)
+    return fam in RANGOS_BPM and v.get("tempo_revisado") != fam
+
+
 def _remap(family: str, style: str, bpm: float) -> str:
     if style.casefold() == "happy hardcore" and bpm < TEMPO["Hardcore"][0]:
         return HAPPY_LOW
@@ -114,8 +213,8 @@ def decide(styles: list[dict] | None, text: str, S: dict, bpm: float | None = No
     -> {family, folder, confident, why, scores}"""
     scores, why = {}, {}
     for r in styles or []:
-        f = S["style_to_family"].get(r["estilo"].casefold())
-        if f and bpm and not tempo_ok(f, bpm) and bpm < TEMPO[f][0] and not (bpm < 115 and tempo_ok(f, bpm * 2)):
+        f = family_of_style(S, r.get("genero"), r["estilo"])
+        if f and bpm and f in TEMPO and not tempo_ok(f, bpm) and bpm < TEMPO[f][0] and not (bpm < 115 and tempo_ok(f, bpm * 2)):
             nf = _remap(f, r["estilo"], bpm)
             why.setdefault(nf, []).append(f"{r['estilo']} a {bpm:.0f} BPM -> {nf}")
             f = nf

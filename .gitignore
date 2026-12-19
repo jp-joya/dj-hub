@@ -51,3 +51,6 @@ instalador/launcher/Version.g.cs
 
 # Planes locales de trabajo
 *.local.md
+
+# Copias de seguridad de VirtualDJ del usuario (datos personales)
+VirtualDJ backup*.zip

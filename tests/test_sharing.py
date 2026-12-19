@@ -711,6 +711,35 @@ class Motor(unittest.TestCase):
             self.assertEqual(LocalStorage(self.base / "otra-nube").get_json("biblioteca.json")["creador"], "Ana")
             self.assertEqual(conn["rol"], "manager")
 
+    def test_subida_y_bajada_en_paralelo(self):
+        with self.A:
+            rutas = [self.A.cancion("Hard Techno", f"Artista {i} - Tema {i}", dur=180 + i, extra=f"p{i}".encode())
+                     for i in range(10)]
+            ana = self.motor(self.A, "Ana")
+            self.assertEqual(ana.encolar_biblioteca(), 10)
+            self.assertTrue(ana.esperar_subida())
+            self.assertEqual(len(self.nube.list("canciones/")), 10)
+            self.assertEqual(len(self.nube.list("analisis/")), 10)
+            self.assertEqual(ana.est["errores"], {})
+        with self.B:
+            beto = self.motor(self.B, "Beto")
+            hs = [f["hash"] for f in beto.comparar()["para_bajar"]]
+            self.assertEqual(len(hs), 10)
+            llamadas_merge = []
+            orig_merge = cache.merge
+
+            def contar_merge(entries):
+                llamadas_merge.append(len(entries))
+                return orig_merge(entries)
+
+            with mock.patch("djhub.analyzer.cache.merge", side_effect=contar_merge):
+                res = beto.bajar(hs)
+            self.assertEqual((res["bajadas"], res["errores"]), (10, []))
+            self.assertEqual(len(res["rutas"]), 10)
+            self.assertEqual(llamadas_merge, [10])                   # agrupa en lote en vez de 10 reescrituras
+            self.assertEqual(beto.comparar()["contadores"]["para_bajar"], 0)
+            self.assertEqual(len(rutas), 10)
+
     def test_sin_configurar(self):
         with self.A:
             m = sync.Sharing(raw=self.A.raw, conn=None)

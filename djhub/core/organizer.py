@@ -495,6 +495,10 @@ def route(artist: str, title: str, info: dict, fname: str, styles=None, features
         p = learn.predict(styles, features, path, artist=(artist + " - " + title) if artist else fname)
     if p and bpm and not G.tempo_ok(_family_of(p["folder"]), bpm):
         p = None                     # lo aprendido no puede mandar a Hardcore algo de 140 BPM (tu carpeta pudo tener errores)
+    if p and d["family"] and d["confident"] and not p.get("artista_fuerte") \
+            and d["folder"].casefold() not in {c.casefold() for c in p.get("carpetas") or []}:
+        # el estilo es claro, pero no tienes carpeta con ejemplos de ese género: lo parecido que hay no sirve
+        return d["folder"], True, f"Parece {d['family']} y no tienes esa carpeta con canciones"
     if p:
         why = "parecidas en tu biblioteca: " + ", ".join(f"{f} {int(s * 100)}%" for f, s in p["top"])
         if p.get("artista"):
@@ -1223,6 +1227,8 @@ def moved_cache(old: Path, new: Path):
     st = new.stat()
     cache.move(str(old), str(new), st.st_size, st.st_mtime)
     if str(old) != str(new):
+        from djhub.core import listas
+        listas.renombrar({str(old): str(new)})       # las listas siguen a la canción
         try:
             from djhub.core import pipeline
             pipeline.compartir_al_mover([(old, new)])    # Sharing: de carpeta no subida a subida -> a la cola
@@ -1248,6 +1254,8 @@ def reclassify(dry=False):
             write_tags(f, a, t, g["tag"])
             dest.parent.mkdir(exist_ok=True)
             shutil.move(str(f), str(dest))
+            from djhub.core import listas
+            listas.renombrar({str(f): str(dest)})
         n += 1
     say(f"Reclasificadas: {n}")
     if n and not dry:

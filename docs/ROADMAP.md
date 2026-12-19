@@ -4,49 +4,48 @@ Funciones nuevas para más adelante. No están en desarrollo. Los arreglos, el p
 
 ## 1. Sharing: otros servicios y compartir una parte
 
-*Sharing* con Cloudflare R2 ya está en la app (ver [USO.md](USO.md) y [TECHNICAL.md](TECHNICAL.md)). Queda para más adelante:
+*Sharing* con Cloudflare R2 o Google Drive ya está en la app (ver [USO.md](USO.md) y [TECHNICAL.md](TECHNICAL.md)). Queda para más adelante:
 
-- **Otros servicios de almacenamiento:** Google Drive, OneDrive, MEGA y Backblaze B2. El código de la nube debe quedar detrás de una capa con unas pocas operaciones (listar, subir, bajar, borrar, invitar y revocar), para que agregar otro servicio sea escribir una pieza nueva y no rehacer *Sharing*.
-
-  Lo que cambia con cada servicio:
-
-  | | Cloudflare R2 | Google Drive / OneDrive | MEGA |
-  |---|---|---|---|
-  | Gratis | 10 GB | 15 GB / 5 GB, compartidos con el correo | 20 GB |
-  | Bajar | Gratis y sin límite | Drive limita cuántas veces al día se baja un mismo archivo compartido | Cuota de transferencia en la cuenta gratis: bajar muchos GB de una vez se corta por horas |
-  | Quien se une | Pega un código y listo, sin cuenta | Necesita cuenta de Google o Microsoft y aceptar la carpeta compartida | Necesita cuenta de MEGA |
-  | Roles | Un acceso por persona, creado y revocado desde DJ hub | Lector o editor, que se asignan en la web del servicio o por correo | Solo lectura o lectura y escritura, desde MEGA |
-  | Cómo se conecta DJ hub | Directo a su API, con las llaves | Con rclone e inicio de sesión en el navegador, o con la carpeta del cliente de escritorio | Con rclone o MEGAcmd |
-  | Quién paga el espacio | El dueño, en una sola cuenta | Cada uno, en su cuota, lo que sube | Cada uno, en su cuota |
-  | Lo malo | Cloudflare pide un método de pago aunque sea gratis, y crearlo es más técnico | Las apps que usan su API necesitan verificación de Google; sin ella, la sesión vence cada pocos días | Los límites de transferencia |
-
-  **Lo que aporta R2:** que el invitado no necesita nada (ni cuenta ni programa), que los roles y la revocación se manejan desde DJ hub, y que bajar no tiene límites. Con Drive u OneDrive, la parte de subir, bajar y comparar sería igual, pero invitar y dar roles se haría fuera de la app, y cada miembro tendría que conectar su cuenta. La vía más razonable para agregarlos es **rclone**, que ya resuelve el inicio de sesión de cada servicio.
+- **Otros servicios de almacenamiento:** OneDrive, MEGA y Backblaze B2. La interfaz `Storage` ya deja agregar uno escribiendo una pieza nueva (ver `sharing/drive.py` como molde); lo que cuesta es el inicio de sesión y los permisos por persona de cada servicio. MEGA, además, limita la transferencia diaria en la cuenta gratis.
 - Compartir solo una parte (una playlist o una carpeta) con alguien. En R2 eso sería otro bucket.
-- Compartir playlists y sets (ver idea 4).
+- Compartir listas y sets (ver idea 4).
 
-## 2. Seguimiento automático de novedades
+## 4. Listas: importar, curva del set y recomendaciones
 
-**Hoy:** hay que pegar cada link a mano.
+### Para qué
+Sobre las listas que ya se arman en la Biblioteca (por carpetas, subgéneros y a mano, exportadas a VirtualDJ, rekordbox y M3U), traer listas hechas en otros programas, ver cómo fluye un set y recibir recomendaciones.
 
-**Idea:** seguir playlists, artistas o sellos de SoundCloud y YouTube, y que DJ hub revise solo cada cierto tiempo y procese lo nuevo (descargar, analizar, clasificar y exportar), sin IA y en segundo plano.
+### Hoy
+- Las listas existen y se exportan (ver `docs/USO.md` y `docs/TECHNICAL.md`). Las de regla van por carpeta y artista; las agregadas a mano, en el orden en que se agregaron. No se pueden reordenar.
+- No se importan listas de otros programas ni hay listas anidadas.
 
-- Lista de fuentes seguidas en **Ajustes**, cada una con su carpeta destino opcional y sus interruptores (analizar, hot cues, exportar).
-- Revisión al abrir la app y cada pocas horas, mientras está abierta. Un aviso de Windows dice «5 canciones nuevas de <playlist>».
-- Recordar lo ya visto para no volver a bajarlo, aunque se haya mandado a la papelera.
-- Con *Sharing* (idea 1), si **uno** sigue la fuente y comparte lo que sale, a los demás les llega sin seguirla.
+### Decisiones
+- Reordenar arrastrando llega con la curva del set, no antes.
 
-**Criterio de éxito:** agregar una playlist seguida y no volver a pegar sus links nunca más.
+### Por decidir
+- **Listas anidadas** (carpetas de listas, por ejemplo «Sets 2026 / Hard»): ¿hacen falta?
+- **Sharing:** compartir una lista (sus reglas o su contenido) con los demás miembros. Va con la idea 1.
 
-## 4. Playlists y curva de energía del set
+### Etapas
+1. **Importar** listas de VirtualDJ, rekordbox o un M3U como listas a mano.
+2. **Curva del set:** reordenar arrastrando; gráfico con energía (1–10), BPM y tonalidad de cada canción en orden, con avisos de saltos bruscos (BPM ±6, choque de tonalidad en la rueda Camelot, caída de energía).
+3. **Recomendaciones:** ventana que sugiere la siguiente canción según energía objetivo, BPM y tonalidad compatible, y ordenar automáticamente para una curva (subida progresiva, picos, warmup → peak → cierre).
+4. **Compartir listas y sets** con *Sharing* (idea 1).
 
-**Idea:** crear o importar playlists dentro de la app y ver cómo fluye el set.
+### Criterio de éxito
+Importar una playlist de VirtualDJ como lista, reordenarla arrastrando y ver en la curva dónde hay un salto brusco de BPM o tonalidad.
 
-- Crear playlists arrastrando canciones desde Biblioteca, e importar las de VirtualDJ, rekordbox o un M3U.
-- Gráfico de la curva del set: energía (1–10), BPM y tonalidad de cada canción en orden, con avisos de saltos bruscos (BPM ±6, choque de tonalidad en la rueda Camelot, caída de energía).
-- Sugerir la siguiente canción según energía objetivo, BPM y tonalidad compatible.
-- Ordenar automáticamente para una curva elegida (subida progresiva, picos, warmup → peak → cierre).
-- Exportar la playlist a VirtualDJ, rekordbox y M3U.
-- Con *Sharing* (idea 1), poder compartir también playlists y sets.
+## 5. Configuración de programas DJ por Sharing (Rekordbox pendiente)
+
+### Para qué
+Llevar a otra máquina (el portátil, o la persona con la que se comparte) los mappers, pads y ajustes del programa DJ, sin pasos por fuera de DJ hub.
+
+### Hoy
+- **VirtualDJ ya está implementado** (`sharing/vdj_config.py`, rutas `/api/sharing/vdj*` y diálogo **Config. VirtualDJ** en Sharing): exporta mappers, pads y ajustes filtrando cuenta, audio y rutas (desde la carpeta local de VirtualDJ o desde un respaldo `.zip`), sube a `usuarios/<nombre>/configuracion/virtualdj/paquete.json`, avisa cuando otra persona comparte la suya y aplica fusionando sobre `settings.xml` con backup previo en `backups-djhub/` y VirtualDJ cerrado.
+- **Rekordbox** todavía no existe; queda pendiente cuando se decida qué archivos equivalentes compartir.
+
+### Criterio de éxito (pendiente)
+Extender el mismo flujo de exportar, filtrar datos personales, respaldar y aplicar con un botón a Rekordbox.
 
 ## Otros
 

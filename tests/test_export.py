@@ -50,6 +50,22 @@ class Export(unittest.TestCase):
         self.assertEqual([(m.get("Num"), m.get("Name")) for m in hot], [("0", "Intro"), ("3", "Drop 1")])
         self.assertEqual(t.find("TEMPO").get("Bpm"), "150.00")
 
+    def test_rekordbox_sin_formatos_que_no_admite(self):
+        opus = self.root / "Hard Techno" / "Artista - Otro tema.opus"
+        opus.write_bytes(b"\0" * 1024)
+        exporters.save_cache({str(opus): {**ANALYSIS, "size": 1024}})
+        notas, registro = [], []
+        out = exporters.export_rekordbox(self.raw, log=registro.append, nota=notas.append)
+        coll = ET.parse(out).getroot().find("COLLECTION")
+        self.assertEqual(coll.get("Entries"), "1")
+        self.assertTrue(coll.find("TRACK").get("Location").endswith(".mp3"))
+        self.assertEqual(notas, ["1 canción quedó fuera: rekordbox no admite su formato"])
+        self.assertTrue(any(opus.name in x for x in registro))
+        pack = exporters.export_pack(self.raw, out=Path(self.tmp.name) / "o.zip", audio=False, log=lambda *a: None)
+        with zipfile.ZipFile(pack) as z:
+            self.assertNotIn(b".opus", z.read("rekordbox.xml"))
+            self.assertIn(b".opus", z.read("virtualdj.xml"))      # VirtualDJ sí lo lee
+
     def test_paquete_sin_djhub_e_importar(self):
         pack = exporters.export_pack(self.raw, out=Path(self.tmp.name) / "p.zip", audio=True, log=lambda *a: None)
         with zipfile.ZipFile(pack) as z:

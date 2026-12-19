@@ -1,5 +1,6 @@
 ﻿; Instalador de DJ hub (Inno Setup 6). Compílalo con crear-instalador.bat -> instalador\Output\DJhub-Setup.exe
-; Copia el programa a la carpeta que elijas y luego instalar.ps1 descarga Python, librerías, ffmpeg y modelos.
+; Copia el programa a la carpeta que elijas y luego instalar.ps1 descarga Python, librerías y ffmpeg, y
+; lo que marques en los componentes (análisis de canciones y modelo de género).
 #ifndef AppVer
   #define AppVer "1.0.0"
 #endif
@@ -30,6 +31,16 @@ SolidCompression=yes
 [Languages]
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 
+[Types]
+Name: "solo"; Description: "Solo Sharing y biblioteca (rápido)"
+Name: "full"; Description: "Completa (analizar canciones y detectar género)"
+Name: "custom"; Description: "Personalizada"; Flags: iscustom
+
+[Components]
+Name: "base"; Description: "DJ hub, Sharing y biblioteca (Python, ffmpeg y yt-dlp)"; Types: solo full custom; Flags: fixed
+Name: "analisis"; Description: "Analizar canciones nuevas (~290 MB)"; Types: full custom; ExtraDiskSpaceRequired: 304087040
+Name: "genero"; Description: "Detectar género (~1 GB)"; Types: full custom; ExtraDiskSpaceRequired: 1073741824
+
 [Tasks]
 Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"
 
@@ -37,6 +48,7 @@ Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"
 Source: "..\djhub\*"; DestDir: "{app}\djhub"; Flags: recursesubdirs ignoreversion; Excludes: "__pycache__\*,*.pyc"
 Source: "..\config\config.example.json"; DestDir: "{app}\config"; Flags: ignoreversion
 Source: "..\requirements.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\requirements-analisis.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\djhub.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\setup.bat"; DestDir: "{app}"; Flags: ignoreversion
@@ -77,6 +89,67 @@ begin
   Result := EntornoOk;
 end;
 
+{ ¿Ya hay un entorno de DJ hub en la carpeta elegida? Entonces es una actualización o reinstalación. }
+function EsActualizacion: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\.venv\Scripts\python.exe'));
+end;
+
+{ Lo que ya estaba instalado (también lo que la app añadió después): no se vuelve a bajar lo que no estaba. }
+function ComponentesActuales: String;
+var
+  Sp: String;
+begin
+  Result := '';
+  Sp := ExpandConstant('{app}\.venv\Lib\site-packages\');
+  if DirExists(Sp + 'librosa') then Result := 'analisis';
+  if DirExists(Sp + 'torch') or DirExists(Sp + 'onnxruntime') or FileExists(ExpandConstant('{app}\data\maest.onnx')) then
+  begin
+    if Result = '' then Result := 'analisis';
+    Result := Result + ',genero';
+  end;
+end;
+
+function ComponentesElegidos: String;
+begin
+  if EsActualizacion then Result := ComponentesActuales
+  else
+  begin
+    Result := '';
+    if WizardIsComponentSelected('analisis') then Result := 'analisis';
+    if WizardIsComponentSelected('genero') then
+    begin
+      if Result = '' then Result := 'analisis';
+      Result := Result + ',genero';
+    end;
+  end;
+end;
+
+{ La página de componentes solo sale en una instalación nueva }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if PageID = wpSelectComponents then
+    Result := FileExists(WizardDirValue + '\.venv\Scripts\python.exe');
+end;
+
+{ «Detectar género» necesita «Analizar canciones»: marcar una marca la otra; desmarcar el análisis desmarca el género.
+  Los ítems de la lista van en el orden de [Components]: 0 base, 1 analisis, 2 genero. }
+procedure ComponentesClickCheck(Sender: TObject);
+begin
+  with WizardForm.ComponentsList do
+  begin
+    if (ItemIndex = 2) and Checked[2] then Checked[1] := True;
+    if (ItemIndex = 1) and (not Checked[1]) then Checked[2] := False;
+  end;
+  WizardForm.ComponentsList.Invalidate;
+end;
+
+procedure InitializeWizard;
+begin
+  WizardForm.ComponentsList.OnClickCheck := @ComponentesClickCheck;
+end;
+
 { Recibe cada línea que imprime instalar.ps1 (sin ventana de consola) y la muestra en el asistente:
   "[3/6] Librerías…" cambia el título y la barra; el resto va como detalle debajo. }
 procedure OnPsLog(const S: String; const Error, FirstLine: Boolean);
@@ -114,7 +187,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
-  Params: String;
+  Params, Comps, CompTxt: String;
 begin
   { hasta la 1.1.0 se instalaba sin admin y el desinstalador quedaba en HKCU; ahora queda en HKLM:
     se borra la entrada vieja para que «DJ hub» no salga dos veces en Aplicaciones }
@@ -124,7 +197,11 @@ begin
   begin
     EntornoOk := False;
     Paso := 0;
-    WizardForm.StatusLabel.Caption := 'Descargando Python, librerías, ffmpeg y modelos (5 a 15 minutos)…';
+    Comps := ComponentesElegidos;
+    if Comps = '' then CompTxt := ' (1 a 3 minutos)'
+    else if Pos('genero', Comps) > 0 then CompTxt := ', análisis y modelos (5 a 15 minutos)'
+    else CompTxt := ' y análisis (3 a 6 minutos)';
+    WizardForm.StatusLabel.Caption := 'Descargando Python, librerías y ffmpeg' + CompTxt + '…';
     WizardForm.FilenameLabel.Caption := '';
     WizardForm.ProgressGauge.Min := 0;
     WizardForm.ProgressGauge.Max := 600;
@@ -132,7 +209,8 @@ begin
     WizardForm.Refresh;
     Params := '-NoProfile -ExecutionPolicy Bypass -File ' +
       AddQuotes(ExpandConstant('{app}\instalador\instalar.ps1')) +
-      ' -SoloEntorno -SinAccesos -SinPausa -Destino ' + AddQuotes(ExpandConstant('{app}'));
+      ' -SoloEntorno -SinAccesos -SinPausa -Destino ' + AddQuotes(ExpandConstant('{app}')) +
+      ' -Componentes ' + AddQuotes(Comps);
     try
       if not ExecAndLogOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Params,
         ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode, @OnPsLog) then

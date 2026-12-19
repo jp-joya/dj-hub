@@ -123,6 +123,52 @@ def fit_grid(env, onset_env, fps, ext=None):
     return period, phase, "propio", aviso
 
 
+def _ac(envs, lag):
+    """Autocorrelación media de los flujos con retardo `lag` (en frames, ±1)."""
+    tot = 0.0
+    for f in envs:
+        n, l0, best = len(f), int(round(lag)), -1.0
+        for L in (l0 - 1, l0, l0 + 1):
+            if 0 < L < n:
+                best = max(best, float((f[:-L] * f[L:]).sum() / ((f * f).sum() + 1e-9) * n / (n - L)))
+        tot += best
+    return tot / len(envs)
+
+
+def _bpm_por_compas(S, freqs, fps, rango, paso=0.25):
+    """BPM dentro de `rango` (min, max) por repetición del compás: el patrón se repite cada 4 pulsos, y eso no
+    depende de qué golpe pega más fuerte (el detector de grid confunde el dembow 4:3 o 3:2).
+    Puntaje = ac(compás) + 0,5·ac(2 compases) + 0,5·ac(pulso), con el flujo de LOW, MID y HIGH.
+    -> (bpm, dudoso): dudoso si el mejor puntaje es < 0,3 o no supera en 1,15 veces al mejor otro tempo."""
+    envs = []
+    for b in (LOW, MID, HIGH):
+        d = _db(_band(S, freqs, *b))
+        f = np.maximum(0, np.diff(d, prepend=d[0]))
+        f = np.minimum(f, np.percentile(f, 99))
+        envs.append(f - f.mean())
+    bs = np.arange(rango[0], rango[1] + 0.01, paso)
+    sc = np.array([_ac(envs, fps * 240 / b) + 0.5 * _ac(envs, fps * 480 / b) + 0.5 * _ac(envs, fps * 60 / b)
+                   for b in bs])
+    i = int(np.argmax(sc))
+    otros = [sc[j] for j in range(len(bs)) if abs(bs[j] - bs[i]) > 3]
+    dudoso = bool(sc[i] < 0.3 or (otros and sc[i] < 1.15 * max(otros)))
+    return float(bs[i]), dudoso
+
+
+def _reajustar(env, fps, bpm, grid=None, rel=0.004):
+    """Grid cerca de `bpm` (BPM entero si casi empata, como fit_grid). -> (periodo, anchor)"""
+    sc, per, ph = _best_near(env, fps, bpm, rel=rel, step=0.01)
+    rb = round(60.0 / per)
+    if abs(60.0 / per - rb) <= 0.2:
+        isc, iph = _grid_scores(env, fps, 60.0 / rb, nphase=96)
+        if isc >= 0.97 * sc:
+            per, ph = 60.0 / rb, iph
+    anchor = ph - ONSET_LAG
+    if grid:   # conservar el "1" de VirtualDJ
+        anchor += round((grid[1] - anchor) / per) * per
+    return per, anchor
+
+
 def _runs(mask):
     """[(inicio, fin_exclusivo, valor)] de un array booleano."""
     out, start = [], 0
@@ -133,8 +179,10 @@ def _runs(mask):
     return out
 
 
-def analyze(y, grid=None):
-    """grid=(beat_period_s, anchor_s) opcional, p.ej. leído de VirtualDJ."""
+def analyze(y, grid=None, rango=None):
+    """grid=(beat_period_s, anchor_s) opcional, p.ej. leído de VirtualDJ. rango=(min, max) de BPM del género
+    (core/genres.py, p. ej. reggaeton): el BPM se elige dentro del rango por repetición de compás
+    (`_bpm_por_compas`) y se marca `bpm_dudoso` si no es claro. Sin rango no cambia nada (la electrónica va sin él)."""
     duration = len(y) / SR
     S = np.abs(librosa.stft(y, n_fft=NFFT, hop_length=HOP)) ** 2
     freqs = librosa.fft_frequencies(sr=SR, n_fft=NFFT)
@@ -168,6 +216,18 @@ def analyze(y, grid=None):
                 anchor += round((grid[1] - anchor) / period) * period
             aviso = f"BPM a medio tiempo (el bombo no pega en cada pulso): {60.0 / period:.2f}"
             fit_grid.perceived_bpm = 60.0 / period
+    dudoso = False
+    if rango:   # el género manda: el compás decide siempre (el BPM de arriba puede estar dentro del rango y mal)
+        bpm = 60.0 / period
+        nuevo, dudoso = _bpm_por_compas(S, freqs, fps, rango)
+        if grid and abs(60.0 / grid[0] - nuevo) <= 0.01 * nuevo:
+            period, anchor, fuente = grid[0], grid[1], "externo"     # el de VirtualDJ ya coincide
+            aviso = None
+        else:
+            period, anchor = _reajustar(env, fps, nuevo, grid, rel=0.012)
+            fuente = "propio"
+            aviso = f"BPM ajustado al género ({bpm:.1f} -> {60.0 / period:.1f})" if abs(bpm - 60.0 / period) > 0.5 else None
+        fit_grid.perceived_bpm = 60.0 / period
     own_grid = fuente == "propio" and grid is None
 
     # beats en todo el track (el anchor puede ser negativo o estar a la mitad)
@@ -323,6 +383,7 @@ def analyze(y, grid=None):
         "grid": {"periodo": round(float(period), 6), "anchor": round(float(anchor), 6),
                  "fuente": fuente},
         "aviso": aviso,
+        "bpm_dudoso": bool(dudoso),
         "compases": int(nbars),
         "secciones": sections,
         "cues": cue_list,

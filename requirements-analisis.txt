@@ -1,0 +1,4 @@
+# Componente opcional "analisis" (Analizar canciones nuevas): ~290 MB con scipy, numba y scikit-learn.
+# Mantenlo igual que PAQUETES_ANALISIS en djhub/core/componentes.py.
+librosa>=0.10
+soundfile

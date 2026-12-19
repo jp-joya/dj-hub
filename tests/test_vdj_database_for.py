@@ -54,6 +54,18 @@ class DjCheckTest(unittest.TestCase):
             self.assertEqual(server.dj_check("rekordbox", "", str(Path(d) / "nada"))["estado"], "sin_configurar")
             self.assertEqual(server.dj_check("ninguno")["estado"], "sin_configurar")
 
+    def test_rekordbox_muestra_la_ruta_donde_se_exporta(self):
+        from djhub import exporters
+        from djhub.ui import server
+        with tempfile.TemporaryDirectory() as d:
+            musica = Path(d) / "Musica"
+            musica.mkdir()
+            for base in ("", str(Path(d) / "trabajo")):
+                raw = {"music_root": str(musica), "base_dir": base, "export": {"target": "rekordbox"}}
+                esperado = str(exporters.rekordbox_path(raw))
+                self.assertEqual(server.dj_state(raw, str(musica))["ruta"], esperado)
+                self.assertEqual(server.dj_check("rekordbox", "", str(musica), raw)["ruta"], esperado)
+
 
 if __name__ == "__main__":
     unittest.main()

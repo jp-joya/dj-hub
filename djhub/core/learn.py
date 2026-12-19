@@ -29,6 +29,7 @@ MIN_PER_FOLDER = 3
 ARTIST_MIN = 2           # canciones de un artista en tu biblioteca para que su carpeta cuente
 ARTIST_WEIGHT = {2: 0.4, 3: 0.6}   # cuánto pesa el artista frente al sonido (3 o más canciones: 0.6)
 ARTIST_STRONG = 0.8      # con 3+ canciones y este % en una carpeta, el artista basta para decidir
+SIM_MIN = 0.5            # parecido (coseno de estilos) del 3.er vecino: menos que esto = no se parece a nada de tu biblioteca
 _lock = threading.Lock()
 _model = {"key": None, "m": None}
 
@@ -37,7 +38,14 @@ def _labels():
     from djhub import config as hubcfg
     try:
         lab = json.loads((hubcfg.data_dir() / "maest_labels.json").read_text("utf-8"))
-        return {v.split("---")[-1]: int(k) for k, v in lab.items()}, len(lab)
+        idx = {}
+        for k, v in lab.items():                  # «Electronic---Hardcore» y «Rock---Hardcore» son estilos distintos
+            idx[v] = int(k)
+        for k, v in lab.items():                  # respaldo: el estilo solo (gana el electrónico, como antes de los géneros)
+            est = v.split("---")[-1]
+            if est not in idx or v.startswith("Electronic---"):
+                idx[est] = int(k)
+        return idx, len(lab)
     except Exception:
         return {}, 0
 
@@ -45,7 +53,9 @@ def _labels():
 def _vec(styles, idx, n):
     v = np.zeros(n, np.float32)
     for s in styles or []:
-        i = idx.get(s["estilo"])
+        i = idx.get(f"{s['genero']}---{s['estilo']}") if s.get("genero") else None
+        if i is None:
+            i = idx.get(s["estilo"])
         if i is not None:
             v[i] = s["prob"]
     nv = np.linalg.norm(v)
@@ -147,10 +157,13 @@ def predict(styles, features, exclude_path: str | None = None, m=None, artist: s
         return None
     x = _vec(styles, m["idx"], m["n"])
     f = (np.array([float(features.get(k, 0)) for k in FEATS], np.float32) - m["mu"]) / m["sd"]
-    sim = m["X"] @ x - FEAT_WEIGHT * ((m["Fz"] - f) ** 2).sum(1) / len(FEATS)
+    cos = m["X"] @ x
+    sim = cos - FEAT_WEIGHT * ((m["Fz"] - f) ** 2).sum(1) / len(FEATS)
     if exclude_path:
         ex = os.path.normcase(exclude_path)
-        sim = np.where(np.array([p == ex for p in m["paths"]]), -1e9, sim)
+        own = np.array([p == ex for p in m["paths"]])
+        sim = np.where(own, -1e9, sim)
+        cos = np.where(own, -1.0, cos)
     nn = np.argsort(-sim)[:K]
     votes = Counter()
     for j in nn:
@@ -158,8 +171,14 @@ def predict(styles, features, exclude_path: str | None = None, m=None, artist: s
     total = sum(votes.values()) or 1
     dist = Counter({k: v / total for k, v in votes.items()})
     av, an = artist_vote(artists_of(artist) if artist else [], m, exclude_path)
+    a_strong = bool(av) and an >= 3 and av.most_common(1)[0][1] >= ARTIST_STRONG
     strong = False
-    if av:
+    if float(np.sort(cos)[-3:][0]) < SIM_MIN:
+        # no se parece a nada de tu biblioteca (reggaeton, hip hop...): solo un artista que ya tienes decide
+        if not a_strong:
+            return None
+        dist, strong = Counter(av), True
+    elif av:
         w = ARTIST_WEIGHT.get(an, ARTIST_WEIGHT[3])
         dist = Counter({k: (1 - w) * dist.get(k, 0) + w * av.get(k, 0) for k in set(dist) | set(av)})
         a_folder, a_share = av.most_common(1)[0]
@@ -167,4 +186,5 @@ def predict(styles, features, exclude_path: str | None = None, m=None, artist: s
     top = [(k, round(v, 2)) for k, v in dist.most_common(3)]
     share = max(top[0][1], av.most_common(1)[0][1]) if strong else top[0][1]
     return {"folder": top[0][0], "share": round(share, 2), "top": top, "n": len(m["y"]),
-            "artista": (av.most_common(1)[0][0], an) if av else None}
+            "artista": (av.most_common(1)[0][0], an) if av else None,
+            "artista_fuerte": a_strong, "carpetas": list(m["counts"])}

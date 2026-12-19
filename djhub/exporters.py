@@ -30,7 +30,7 @@ PACK_VERSION = 2   # 2: incluye tonalidad y BPM/tonalidad para VirtualDJ
 # colores de hot cue en rekordbox (A-H), parecidos a los de VirtualDJ/Serato
 CUE_COLORS = [(40, 226, 20), (48, 90, 255), (255, 160, 0), (230, 40, 40), (255, 160, 0), (230, 40, 40), (230, 40, 40), (180, 50, 255)]
 KIND = {".mp3": "MP3 File", ".m4a": "M4A File", ".aac": "AAC File", ".wav": "WAV File", ".flac": "FLAC File",
-        ".aif": "AIFF File", ".aiff": "AIFF File", ".ogg": "OGG File"}
+        ".aif": "AIFF File", ".aiff": "AIFF File"}      # los que admite rekordbox; el resto no va a su XML
 
 
 # ------------------------------------------------------------------ comunes
@@ -108,12 +108,15 @@ def first_downbeat(v: dict) -> float:
     return round(a, 3)
 
 
-def rekordbox_xml(root: Path, tracks: list[tuple[Path, dict]], out: Path) -> Path:
+def rekordbox_xml(root: Path, tracks: list[tuple[Path, dict]], out: Path, listas: list | None = None) -> Path:
+    """`listas`: [(lista, [rutas en orden])] (ver `resolver_listas`); van en el nodo «Listas» dentro de «DJ hub»."""
     dj = ET.Element("DJ_PLAYLISTS", Version="1.0.0")
     ET.SubElement(dj, "PRODUCT", Name="DJ hub", Version="1.0", Company="")
     coll = ET.SubElement(dj, "COLLECTION", Entries=str(len(tracks)))
     folders: dict[str, list[int]] = {}
+    ids_por_ruta: dict[str, int] = {}
     for i, (p, v) in enumerate(tracks, 1):
+        ids_por_ruta[_clave(p)] = i
         artist, title = split_name(p)
         folder = p.relative_to(root).parts[0] if len(p.relative_to(root).parts) > 1 else ""
         energy = v.get("energia")
@@ -125,13 +128,19 @@ def rekordbox_xml(root: Path, tracks: list[tuple[Path, dict]], out: Path) -> Pat
                           Location=location(p))
         _marks(t, v)
         folders.setdefault(folder or "Sin carpeta", []).append(i)
-    _playlists(dj, folders)
+    por_lista = [(l.get("nombre") or "Lista", [ids_por_ruta[k] for k in map(_clave, rutas) if k in ids_por_ruta])
+                 for l, rutas in listas or []]
+    _playlists(dj, folders, por_lista)
     ET.indent(dj, space="  ")
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
     tmp.write_bytes(b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(dj, encoding="utf-8") + b"\n")
     hubcfg.reemplazar(tmp, out)
     return out
+
+
+def admite_rekordbox(p) -> bool:
+    return Path(p).suffix.lower() in KIND
 
 
 def rekordbox_path(raw: dict) -> Path:
@@ -170,12 +179,170 @@ def xml_paths(raw: dict) -> set:
     return out
 
 
-def export_rekordbox(raw: dict, out: Path | None = None, log=print) -> Path:
+def export_rekordbox(raw: dict, out: Path | None = None, log=print, nota=None) -> Path:
+    """`nota(texto)`: aviso corto para la pantalla si hay canciones en un formato que rekordbox no admite."""
     root = Path(raw["music_root"])
     tracks = library_tracks(root)
-    out = rekordbox_xml(root, tracks, out or rekordbox_path(raw))
-    log(f"rekordbox: {len(tracks)} canciones en {out}")
+    try:
+        resueltas = resolver_listas(root, tracks)
+    except Exception as e:
+        log(f"Listas: no se pudieron leer ({e})")
+        resueltas = []
+    van = [(p, v) for p, v in tracks if admite_rekordbox(p)]
+    out = rekordbox_xml(root, van, out or rekordbox_path(raw), resueltas)
+    log(f"rekordbox: {len(van)} canciones en {out}")
+    fuera = [p for p, _ in tracks if not admite_rekordbox(p)]
+    if fuera:
+        log("rekordbox no admite el formato de: " + ", ".join(p.name for p in fuera))
+        if nota:
+            n = len(fuera)
+            nota("1 canción quedó fuera: rekordbox no admite su formato" if n == 1
+                 else f"{n} canciones quedaron fuera: rekordbox no admite su formato")
+    exportar_listas(raw, tracks, log=log, resueltas=resueltas)
     return out
+
+
+# -------------------------------------------------------------------- listas
+def _clave(p) -> str:
+    return os.path.normcase(os.path.normpath(str(p)))
+
+
+def resolver_listas(root: Path, tracks: list[tuple[Path, dict]]) -> list:
+    """[(lista, [rutas ordenadas])] de las listas guardadas. [] si no hay."""
+    from djhub.core import listas
+    if not listas.cargar():
+        return []
+    return listas.resolver_todas(listas.filas_desde_tracks(root, tracks))
+
+
+def _nombre_archivo(nombre: str) -> str:
+    s = "".join("_" if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in str(nombre))
+    return s.strip().rstrip(" .") or "Lista"
+
+
+def _m3u(rutas: list, info: dict) -> str:
+    lineas = ["#EXTM3U"]
+    for r in rutas:
+        p = Path(r)
+        v = info.get(_clave(r)) or {}
+        dur = int(round(v.get("duracion"))) if v.get("duracion") else -1
+        artista, titulo = split_name(p)
+        lineas.append(f"#EXTINF:{dur},{artista + ' - ' + titulo if artista else titulo}")
+        lineas.append(str(p))
+    return "\n".join(lineas) + "\n"
+
+
+def _escribir_texto(dest: Path, texto: str, crlf: bool = False):
+    if crlf:
+        texto = texto.replace("\r\n", "\n").replace("\n", "\r\n")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".tmp")
+    tmp.write_bytes(texto.encode("utf-8"))
+    hubcfg.reemplazar(tmp, dest)
+
+
+def _sincronizar(carpeta: Path, patron: str, nuevos: dict, crlf: bool = False) -> int:
+    """Escribe {nombre de archivo: texto} y borra lo que coincide con `patron` y ya no corresponde a una lista."""
+    if nuevos:
+        for nombre, texto in nuevos.items():
+            _escribir_texto(carpeta / nombre, texto, crlf)
+    if carpeta.is_dir():
+        vivos = {n.lower() for n in nuevos}
+        for f in carpeta.glob(patron):
+            if f.is_file() and f.name.lower() not in vivos:
+                try:
+                    f.unlink()
+                except OSError:
+                    pass
+    return len(nuevos)
+
+
+def _vdjfolder(rutas: list, info: dict) -> str:
+    """Lista en el formato nativo de VirtualDJ (`.vdjfolder`)."""
+    from xml.sax.saxutils import escape
+
+    def at(x) -> str:
+        return escape("".join(c for c in str(x) if ord(c) >= 32), {'"': "&quot;"})
+
+    lineas = ['<?xml version="1.0" encoding="UTF-8"?>', '<VirtualFolder noDuplicates="no" ordered="yes">']
+    for i, r in enumerate(rutas):
+        p = Path(r)
+        v = info.get(_clave(r)) or {}
+        a = [("path", str(p))]
+        try:
+            a.append(("size", p.stat().st_size))
+        except OSError:
+            pass
+        if v.get("duracion"):
+            a.append(("songlength", f"{v['duracion']:.1f}"))
+        if v.get("bpm"):
+            a.append(("bpm", f"{v['bpm']:.3f}"))
+        if (v.get("key") or {}).get("key"):
+            a.append(("key", v["key"]["key"]))
+        artista, titulo = split_name(p)
+        if artista:
+            a.append(("artist", artista))
+        a += [("title", titulo), ("idx", i)]
+        lineas.append("\t<song " + " ".join(f'{k}="{at(x)}"' for k, x in a) + " />")
+    lineas.append("</VirtualFolder>")
+    return "\n".join(lineas) + "\n"
+
+
+def _limpiar_playlists_viejas(db: str):
+    """La versión anterior dejaba `DJ hub - *.m3u` en <carpeta de database.xml>/Playlists: se quitan solo esos."""
+    carpeta = Path(db).parent / "Playlists"
+    if not carpeta.is_dir():
+        return
+    for f in carpeta.glob("DJ hub - *.m3u"):
+        try:
+            if f.is_file():
+                f.unlink()
+        except OSError:
+            pass
+    try:
+        carpeta.rmdir()          # solo si quedó vacía
+    except OSError:
+        pass
+
+
+def exportar_listas(raw: dict, tracks: list | None = None, log=print, resueltas: list | None = None) -> dict:
+    """Regenera las listas como M3U (`_export/listas`) y para VirtualDJ (`MyLists` de su carpeta principal,
+    como `DJ hub - <lista>.vdjfolder`). Nunca corta la exportación: los errores van al log."""
+    res = {"listas": 0, "m3u": 0, "virtualdj": 0}
+    try:
+        root = Path(raw["music_root"])
+        if tracks is None:
+            tracks = library_tracks(root)
+        if resueltas is None:
+            resueltas = resolver_listas(root, tracks)
+        res["listas"] = len(resueltas)
+        info = {_clave(p): v for p, v in tracks}
+        m3u, vdj, usados = {}, {}, set()
+        for lista, rutas in resueltas:
+            base = _nombre_archivo(lista.get("nombre") or "Lista")
+            nombre, n = base, 2
+            while nombre.lower() in usados:
+                nombre, n = f"{base} ({n})", n + 1
+            usados.add(nombre.lower())
+            m3u[nombre + ".m3u8"] = _m3u(rutas, info)
+            vdj[f"DJ hub - {nombre}.vdjfolder"] = _vdjfolder(rutas, info)
+        destino = hubcfg.base_dir(raw) / "_export" / "listas"
+        res["m3u"] = _sincronizar(destino, "*.m3u8", m3u)
+        from djhub.analyzer import vdj as _vdj
+        an = raw.get("analyzer") or {}
+        home = _vdj.vdj_home(an.get("virtualdj_home", ""))
+        if home:                                  # sin carpeta de VirtualDJ (o en una prueba) no se toca nada de VirtualDJ
+            db = _vdj.database_for(root, an.get("virtualdj_db", ""))
+            if db:
+                _limpiar_playlists_viejas(db)
+            mylists = home / "MyLists"
+            if vdj or mylists.is_dir():
+                res["virtualdj"] = _sincronizar(mylists, "DJ hub - *.vdjfolder", vdj, crlf=True)
+        if res["listas"]:
+            log(f"Listas: {res['listas']} exportadas")
+    except Exception as e:
+        log(f"Listas: no se pudieron exportar ({e})")
+    return res
 
 
 def target(raw: dict) -> str:
@@ -281,18 +448,26 @@ def _marks(t, v):
         ET.SubElement(t, "POSITION_MARK", Name=c["nombre"], Type="0", Start=pos, Num="-1")   # memory cue
 
 
-def _playlists(dj, folders):
+def _playlists(dj, folders, listas=None):
+    """`listas`: [(nombre, [TrackID en orden])]; si hay, van en un nodo carpeta «Listas» dentro de «DJ hub»."""
     pls = ET.SubElement(dj, "PLAYLISTS")
     rootnode = ET.SubElement(pls, "NODE", Type="0", Name="ROOT", Count="1")
-    hub = ET.SubElement(rootnode, "NODE", Type="0", Name="DJ hub", Count=str(len(folders)))
+    hub = ET.SubElement(rootnode, "NODE", Type="0", Name="DJ hub", Count=str(len(folders) + (1 if listas else 0)))
     for name, ids in sorted(folders.items()):
         n = ET.SubElement(hub, "NODE", Name=name, Type="1", KeyType="0", Entries=str(len(ids)))
         for i in ids:
             ET.SubElement(n, "TRACK", Key=str(i))
+    if listas:
+        nodo = ET.SubElement(hub, "NODE", Type="0", Name="Listas", Count=str(len(listas)))
+        for name, ids in listas:
+            n = ET.SubElement(nodo, "NODE", Name=name, Type="1", KeyType="0", Entries=str(len(ids)))
+            for i in ids:
+                ET.SubElement(n, "TRACK", Key=str(i))
 
 
 def _rekordbox_template(items) -> bytes:
     """XML de rekordbox con Location = file://localhost/__CARPETA__/Musica/... (el instalador la reemplaza)."""
+    items = [it for it in items if admite_rekordbox(it["file"])]
     dj = ET.Element("DJ_PLAYLISTS", Version="1.0.0")
     ET.SubElement(dj, "PRODUCT", Name="DJ hub", Version="1.0", Company="")
     coll = ET.SubElement(dj, "COLLECTION", Entries=str(len(items)))
